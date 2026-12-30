@@ -9,6 +9,7 @@ members = [
     "engine/crates/nf-evaluation",
     "engine/crates/nf-storage",
     "engine/crates/nf-engine",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]

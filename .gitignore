@@ -7,3 +7,9 @@
 
 # Rust build output
 target/
+
+node_modules/
+dist/
+*.db
+*.db-journal
+*.db-wal
