@@ -5,6 +5,10 @@
 //! host: [`StubExecutor`] is a contract-only placeholder until real sandbox
 //! boundaries exist.
 
+pub mod python;
+
+pub use python::LocalPythonExecutor;
+
 /// Resource ceilings applied to a single execution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExecutionLimits {

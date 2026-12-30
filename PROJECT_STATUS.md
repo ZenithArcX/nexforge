@@ -2,7 +2,7 @@
 
 - **Current Milestone:** M5 — Real Integrations & Desktop Shell
 - **Active Branch:** `master`
-- **Last Verified Commit:** `ac8dfce` (`NF-008`) → committing `NF-010`
+- **Last Verified Commit:** `7d03203` (`style: cargo fmt`) → committing `NF-011`
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete (Rust `1.100.0`, Cargo `1.100.0`, Node `v24.18.0`, Python `3.14.4`, `uv 0.13.17`, Ollama `0.40.26`, Aider `0.86.2`; `pnpm` and `docker` deferred). Base `.gitignore` committed.
@@ -16,10 +16,11 @@
 - **NF-008** (`ac8dfce`): Added `engine/crates/nf-storage` (`SubmissionRecord`, `ProgressEntry`, `ProgressStore`, `InMemoryProgressStore`, 4 passing unit tests).
 - **NF-009**: Added `engine/crates/nf-engine` (`SubmissionInput`, `SubmissionOutcome`, `submit_solution` pipeline coordinator, 4 passing unit tests).
 - **NF-010**: Added `SqliteProgressStore` (`rusqlite` `0.32` with `bundled` feature) to `engine/crates/nf-storage/src/sqlite.rs` (parameterized queries, `open` + `open_in_memory`, 9 total passing tests in `nf-storage`).
+- **NF-011**: Added `LocalPythonExecutor` to `engine/crates/nf-execution/src/python.rs` (isolated `-I` Python subprocess, piped stdin, concurrent capped stdout/stderr drain threads, wall-clock timeout kill).
 
 ## In Progress
 - None.
 
 ## Blocked / Deferred
-- `docker` install deferred until sandboxed container runner implementation.
+- `docker` install deferred until full container/sandbox isolation.
 - `pnpm` optional until React/Tauri frontend scaffold.
