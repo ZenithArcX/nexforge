@@ -1,17 +1,18 @@
 # Next Task
 
-- **ID:** NF-004
-- **Milestone:** M1 — Core Engine
-- **Title:** Add `nf-events` Crate (Internal Event Types & Bus Contract)
+- **ID:** NF-005
+- **Milestone:** M2 — Python Runtime Manager
+- **Title:** Add `nf-runtime` Crate (Runtime Types & Local Detector)
 - **Scope:**
-  - Create `engine/crates/nf-events` (`Cargo.toml` and `src/lib.rs`).
+  - Create `engine/crates/nf-runtime` (`Cargo.toml` and `src/lib.rs`).
   - Add it to workspace `members` in root `Cargo.toml`.
-  - Define minimal typed internal event enum (`AppEvent` covering runtime/execution/learning lifecycle stubs) and a lightweight event sink trait + in-memory test collector with unit tests.
+  - Define minimal runtime metadata types (`RuntimeKind`, `RuntimeInfo`) and a pure version-string parser + `std::process::Command` detector for `python3` and `uv` (read-only).
+  - Unit tests covering version parsing (valid & malformed outputs) and struct behavior.
   - Update `PROJECT_STATUS.md` and `NEXT_TASK.md` after verification.
 - **Do NOT:**
-  - Pull in `tokio` or async runtimes yet.
-  - Scaffold React/Tauri UI yet.
+  - Download, install, or modify any Python runtimes on disk yet.
+  - Add external crates (`reqwest`, `tokio`, etc.) yet.
 - **Acceptance Criteria:**
   - `cargo check --workspace` succeeds.
-  - `cargo test --workspace` passes.
-  - `git diff` reviewed and committed as `feat(NF-004): ...`.
+  - `cargo test --workspace --lib` passes.
+  - `git diff` reviewed and committed as `feat(NF-005): ...`.

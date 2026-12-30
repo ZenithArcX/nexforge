@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["engine/crates/nf-core", "engine/crates/nf-config"]
+members = [
+    "engine/crates/nf-core",
+    "engine/crates/nf-config",
+    "engine/crates/nf-events",
+]
 
 [workspace.package]
 edition = "2024"
