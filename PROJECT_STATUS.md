@@ -1,8 +1,8 @@
 # NexForge — Project Status
 
-- **Current Milestone:** M3 — Execution Engine
+- **Current Milestone:** M4 — Persistence & Storage Contracts
 - **Active Branch:** `master`
-- **Last Verified Commit:** `871c3c9` (`NF-005`) → committing `NF-006`
+- **Last Verified Commit:** `7d41e98` (`NF-006`) → committing `NF-007`
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete (Rust `1.100.0`, Cargo `1.100.0`, Node `v24.18.0`, Python `3.14.4`, `uv 0.13.17`, Ollama `0.40.26`, Aider `0.86.2`; `pnpm` and `docker` deferred). Base `.gitignore` committed.
@@ -11,11 +11,12 @@
 - **NF-003** (`0c024b0`, docs `d44487f`): Added `engine/crates/nf-config` (`AppPaths` with XDG/`$HOME` fallback, `AppConfig` defaults, 4 passing unit tests).
 - **NF-004** (`c8cf813`): Added `engine/crates/nf-events` (`AppEvent`, `EventSink`, `InMemoryEventSink`, 2 passing unit tests).
 - **NF-005** (`871c3c9`): Added `engine/crates/nf-runtime` (`RuntimeKind`, `RuntimeInfo`, `parse_python_version`, `parse_uv_version`, read-only `detect_runtime`, 4 passing unit tests).
-- **NF-006**: Added `engine/crates/nf-execution` (`ExecutionLimits`, `ExecutionRequest`, `ExecutionStatus`, `ExecutionResult`, `CodeExecutor`, `StubExecutor`, 4 passing unit tests).
+- **NF-006** (`7d41e98`): Added `engine/crates/nf-execution` (`ExecutionLimits`, `ExecutionRequest`, `ExecutionStatus`, `ExecutionResult`, `CodeExecutor`, `StubExecutor`, 4 passing unit tests).
+- **NF-007**: Added `engine/crates/nf-evaluation` (`TestCase`, `TestCaseResult`, `EvaluationSummary`, `evaluate_output`, `summarize_results`, 4 passing unit tests).
 
 ## In Progress
 - None.
 
 ## Blocked / Deferred
-- `docker` install deferred until sandboxed container runner implementation in M3.
+- `docker` install deferred until sandboxed container runner implementation in M3/M5.
 - `pnpm` optional until React/Tauri frontend scaffold.

@@ -11,6 +11,10 @@ name = "nf-core"
 version = "0.1.0"
 
 [[package]]
+name = "nf-evaluation"
+version = "0.1.0"
+
+[[package]]
 name = "nf-events"
 version = "0.1.0"
 
