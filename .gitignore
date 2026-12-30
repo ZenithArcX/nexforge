@@ -1,0 +1,6 @@
+.env
+
+# Aider: ignore personal/generated files
+.aider*
+!.aider.conf.yml
+!.aiderignore
