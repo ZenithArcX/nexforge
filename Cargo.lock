@@ -11,6 +11,16 @@ name = "nf-core"
 version = "0.1.0"
 
 [[package]]
+name = "nf-engine"
+version = "0.1.0"
+dependencies = [
+ "nf-evaluation",
+ "nf-events",
+ "nf-execution",
+ "nf-storage",
+]
+
+[[package]]
 name = "nf-evaluation"
 version = "0.1.0"
 
