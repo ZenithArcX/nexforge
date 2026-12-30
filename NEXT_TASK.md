@@ -1,18 +1,23 @@
 # Next Task
 
-- **ID:** NF-008
-- **Milestone:** M4 — Persistence & Storage Contracts
-- **Title:** Add `nf-storage` Crate (Submission & Progress Store Contracts)
+- **ID:** NF-009
+- **Milestone:** M4 — Persistence & Storage Contracts (Integration)
+- **Title:** Add `nf-engine` Crate (Submission Pipeline Coordinator)
 - **Scope:**
-  - Create `engine/crates/nf-storage` (`Cargo.toml` and `src/lib.rs`).
+  - Create `engine/crates/nf-engine` (`Cargo.toml` and `src/lib.rs`) depending only on local workspace crates (`nf-events`, `nf-execution`, `nf-evaluation`, `nf-storage`).
   - Add it to workspace `members` in root `Cargo.toml`.
-  - Define minimal record structs (`SubmissionRecord`, `ProgressEntry`) and a `ProgressStore` trait with an `InMemoryProgressStore` implementation for unit tests.
-  - Unit tests covering save/fetch, missing ID returning `None`, and overwriting existing progress cleanly.
+  - Implement a minimal generic `submit_solution` pipeline function that:
+    1. Emits `ExecutionStarted`.
+    2. Runs each `TestCase` through a `&dyn CodeExecutor`.
+    3. Grades output with `evaluate_output` and summarizes with `summarize_results`.
+    4. Emits `ExecutionFinished`.
+    5. Persists `SubmissionRecord` and updates `ProgressEntry` in `&dyn ProgressStore`.
+  - Unit tests verifying end-to-end orchestration using `StubExecutor`, `InMemoryEventSink`, and `InMemoryProgressStore`.
   - Update `PROJECT_STATUS.md` and `NEXT_TASK.md` after verification.
 - **Do NOT:**
-  - Pull in `rusqlite`, `tokio`, `serde`, or external crates yet.
-  - Write database files to disk yet.
+  - Pull in external crates (`tokio`, `serde`, `rusqlite`, etc.) yet.
+  - Execute untrusted code on the host.
 - **Acceptance Criteria:**
   - `cargo check --workspace` succeeds.
   - `cargo test --workspace --lib` passes.
-  - `git diff` reviewed and committed as `feat(NF-008): ...`.
+  - `git diff` reviewed and committed as `feat(NF-009): ...`.
