@@ -19,6 +19,12 @@ pub struct TestCaseResultDto {
     pub status: String,
     /// Stdout actually produced by the program.
     pub actual_stdout: String,
+    /// Stderr actually produced by the program.
+    pub stderr: String,
+    /// Process exit code, if the program terminated normally.
+    pub exit_code: Option<i32>,
+    /// Wall-clock execution time in milliseconds.
+    pub duration_ms: u64,
 }
 
 /// Serialized submission outcome returned to the UI.
@@ -60,6 +66,9 @@ impl From<&SubmissionOutcome> for SubmissionResponse {
                     passed: result.passed,
                     status: result.status.clone(),
                     actual_stdout: result.actual_stdout.clone(),
+                    stderr: result.stderr.clone(),
+                    exit_code: result.exit_code,
+                    duration_ms: result.duration_ms,
                 })
                 .collect(),
         }

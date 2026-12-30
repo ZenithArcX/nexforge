@@ -84,6 +84,9 @@ pub fn submit_solution(
                     "wrong_output".to_string()
                 },
                 actual_stdout: execution.stdout,
+                stderr: execution.stderr,
+                exit_code: execution.exit_code,
+                duration_ms: execution.duration_ms,
             }
         })
         .collect();

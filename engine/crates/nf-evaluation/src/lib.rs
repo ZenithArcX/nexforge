@@ -28,6 +28,12 @@ pub struct TestCaseResult {
     pub status: String,
     /// Stdout actually produced by the program.
     pub actual_stdout: String,
+    /// Stderr actually produced by the program.
+    pub stderr: String,
+    /// Process exit code, if the program terminated normally.
+    pub exit_code: Option<i32>,
+    /// Wall-clock execution time in milliseconds.
+    pub duration_ms: u64,
 }
 
 /// Aggregate scoring across a set of [`TestCaseResult`]s.
@@ -86,6 +92,9 @@ mod tests {
             passed,
             status: if passed { "passed" } else { "wrong_output" }.to_string(),
             actual_stdout: String::new(),
+            stderr: String::new(),
+            exit_code: Some(0),
+            duration_ms: 0,
         }
     }
 

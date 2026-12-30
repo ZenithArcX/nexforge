@@ -7,6 +7,9 @@ interface TestCaseResultDto {
   passed: boolean;
   status: string;
   actual_stdout: string;
+  stderr: string;
+  exit_code: number | null;
+  duration_ms: number;
 }
 
 interface SubmissionResponse {
@@ -124,9 +127,14 @@ export default function App() {
             <div key={tc.test_id} className="nf-case">
               <div className="nf-case-head">
                 <span>{tc.test_id}</span>
-                <span>{tc.status}</span>
+                <span>
+                  {tc.status} · exit {tc.exit_code ?? "killed"} · {tc.duration_ms}ms
+                </span>
               </div>
               <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
+              {tc.stderr && (
+                <pre className="nf-stderr">{tc.stderr}</pre>
+              )}
             </div>
           ))}
         </section>
