@@ -1,122 +1,136 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import "./App.css";
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+interface TestCaseResultDto {
+  test_id: string;
+  passed: boolean;
+  status: string;
+  actual_stdout: string;
 }
 
-export default App
+interface SubmissionResponse {
+  passed: boolean;
+  score_percent: number;
+  passed_count: number;
+  total_count: number;
+  attempts: number;
+  best_score_percent: number;
+  completed: boolean;
+  results: TestCaseResultDto[];
+}
+
+export default function App() {
+  const [problemId, setProblemId] = useState("warmup-hello");
+  const [source, setSource] = useState(
+    'name = input().strip()\nprint(f"Hello, {name}!")\n',
+  );
+  const [stdin, setStdin] = useState("NexForge\n");
+  const [expectedStdout, setExpectedStdout] = useState("Hello, NexForge!\n");
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<SubmissionResponse | null>(null);
+
+  async function handleRun() {
+    setRunning(true);
+    setError(null);
+    try {
+      const response = await invoke<SubmissionResponse>("run_python_submission", {
+        problemId,
+        source,
+        stdin,
+        expectedStdout,
+      });
+      setOutcome(response);
+    } catch (err) {
+      setError(typeof err === "string" ? err : String(err));
+      setOutcome(null);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <main className="nf-shell">
+      <header className="nf-header">
+        <h1>NexForge</h1>
+        <label className="nf-problem">
+          Problem ID
+          <input
+            type="text"
+            value={problemId}
+            onChange={(e) => setProblemId(e.target.value)}
+            disabled={running}
+          />
+        </label>
+        <button className="nf-run" onClick={handleRun} disabled={running}>
+          {running ? "Running..." : "Run Python"}
+        </button>
+      </header>
+
+      <section className="nf-editor">
+        <label>
+          Python Source
+          <textarea
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            spellCheck={false}
+            rows={12}
+          />
+        </label>
+      </section>
+
+      <section className="nf-io">
+        <label>
+          stdin
+          <textarea
+            value={stdin}
+            onChange={(e) => setStdin(e.target.value)}
+            spellCheck={false}
+            rows={4}
+          />
+        </label>
+        <label>
+          Expected stdout
+          <textarea
+            value={expectedStdout}
+            onChange={(e) => setExpectedStdout(e.target.value)}
+            spellCheck={false}
+            rows={4}
+          />
+        </label>
+      </section>
+
+      {error && (
+        <section className="nf-error">
+          <strong>Error:</strong> {error}
+        </section>
+      )}
+
+      {outcome && (
+        <section className={`nf-result ${outcome.passed ? "pass" : "fail"}`}>
+          <div className="nf-stats">
+            <span>
+              <strong>{outcome.passed ? "PASS" : "FAIL"}</strong> (
+              {outcome.passed_count}/{outcome.total_count})
+            </span>
+            <span>Score: {outcome.score_percent}%</span>
+            <span>Best: {outcome.best_score_percent}%</span>
+            <span>Attempts: {outcome.attempts}</span>
+            <span>Completed: {outcome.completed ? "Yes" : "No"}</span>
+          </div>
+
+          {outcome.results.map((tc) => (
+            <div key={tc.test_id} className="nf-case">
+              <div className="nf-case-head">
+                <span>{tc.test_id}</span>
+                <span>{tc.status}</span>
+              </div>
+              <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
+            </div>
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
