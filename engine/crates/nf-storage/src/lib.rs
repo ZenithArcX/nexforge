@@ -5,6 +5,10 @@
 //! milestones. Only an in-memory implementation ships today so tests can
 //! exercise the contract without touching the filesystem.
 
+pub mod sqlite;
+
+pub use sqlite::SqliteProgressStore;
+
 use std::collections::HashMap;
 use std::sync::Mutex;
 

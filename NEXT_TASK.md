@@ -1,9 +1,9 @@
 # Next Task
 
-- **ID:** NF-010
+- **ID:** NF-011
 - **Milestone:** M5 — Real Integrations & Desktop Shell
-- **Title:** Choose First Real Adapter (`rusqlite` Persistence, `uv`/Python Runner, or Tauri 2 + React Shell)
+- **Title:** Choose Next Real Layer (Tauri 2 + React/TS Shell vs. Sandboxed Python Runner)
 - **Scope:**
-  - TBD based on priority — first task to cross the `std`-only boundary.
+  - TBD based on priority.
 - **Acceptance Criteria:**
   - Workspace builds cleanly and all existing `nf-*` unit tests continue to pass.
