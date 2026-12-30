@@ -74,14 +74,8 @@ fn extract_version(output: &str) -> Option<String> {
 fn is_version_token(token: &str) -> bool {
     token.contains('.')
         && token.chars().all(|c| c.is_ascii_digit() || c == '.')
-        && token
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit())
-        && token
-            .chars()
-            .last()
-            .is_some_and(|c| c.is_ascii_digit())
+        && token.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && token.chars().last().is_some_and(|c| c.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -94,7 +88,10 @@ mod tests {
             parse_python_version("Python 3.14.4"),
             Some("3.14.4".to_string())
         );
-        assert_eq!(parse_python_version("  3.14.4\n"), Some("3.14.4".to_string()));
+        assert_eq!(
+            parse_python_version("  3.14.4\n"),
+            Some("3.14.4".to_string())
+        );
     }
 
     #[test]

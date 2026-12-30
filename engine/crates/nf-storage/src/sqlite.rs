@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{ProgressEntry, ProgressStore, SubmissionRecord};
 
@@ -142,11 +142,7 @@ impl ProgressStore for SqliteProgressStore {
 
 /// Encodes a `bool` as the SQLite `INTEGER` values `0` or `1`.
 fn bool_to_integer(value: bool) -> i64 {
-    if value {
-        1
-    } else {
-        0
-    }
+    if value { 1 } else { 0 }
 }
 
 /// Decodes a SQLite `INTEGER` into a `bool` (`0` is `false`).

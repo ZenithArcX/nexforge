@@ -129,7 +129,10 @@ mod tests {
         let store = InMemoryProgressStore::default();
         store.save_submission(sample_submission("sub-1"));
 
-        assert_eq!(store.get_submission("sub-1"), Some(sample_submission("sub-1")));
+        assert_eq!(
+            store.get_submission("sub-1"),
+            Some(sample_submission("sub-1"))
+        );
     }
 
     #[test]

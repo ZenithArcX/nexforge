@@ -6,7 +6,9 @@
 //! persists the resulting submission and progress. It never executes
 //! untrusted code itself — that remains the executor's responsibility.
 
-use nf_evaluation::{evaluate_output, summarize_results, EvaluationSummary, TestCase, TestCaseResult};
+use nf_evaluation::{
+    EvaluationSummary, TestCase, TestCaseResult, evaluate_output, summarize_results,
+};
 use nf_events::{AppEvent, EventSink};
 use nf_execution::{CodeExecutor, ExecutionLimits, ExecutionRequest, ExecutionStatus};
 use nf_storage::{ProgressEntry, ProgressStore, SubmissionRecord};
