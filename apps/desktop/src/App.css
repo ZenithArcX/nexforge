@@ -13,53 +13,135 @@ body {
   margin: 0;
 }
 
-.nf-shell {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 20px;
+.nf-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  min-height: 100vh;
+}
+
+.nf-sidebar {
+  background: #0b0d11;
+  border-right: 1px solid #21262d;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+}
+
+.nf-brand h1 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+}
+
+.nf-subtitle {
+  font-size: 0.75rem;
+  color: #8b949e;
+}
+
+.nf-problem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nf-problem-item {
+  width: 100%;
+  text-align: left;
+  background: #161b22;
+  border: 1px solid #21262d;
+  border-radius: 6px;
+  padding: 10px;
+  color: #e6edf3;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.nf-problem-item:hover {
+  border-color: #30363d;
+}
+
+.nf-problem-item.active {
+  border-color: #2ea043;
+  background: #132018;
+}
+
+.nf-problem-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.nf-problem-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.nf-problem-meta {
+  font-size: 0.72rem;
+  color: #8b949e;
+}
+
+.nf-badge {
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #21262d;
+  color: #8b949e;
+}
+
+.nf-badge.done {
+  background: #1a3a22;
+  color: #3fb950;
+}
+
+.nf-badge.wip {
+  background: #3d2c00;
+  color: #d29922;
+}
+
+.nf-main {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 920px;
+  width: 100%;
 }
 
 .nf-header {
   display: flex;
-  align-items: center;
-  gap: 14px;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
 }
 
-.nf-header h1 {
+.nf-header h2 {
+  margin: 0 0 6px;
+  font-size: 1.2rem;
+}
+
+.nf-prompt {
   margin: 0;
-  font-size: 1.25rem;
-  letter-spacing: 0.04em;
-}
-
-.nf-problem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   color: #9da7b3;
-}
-
-.nf-problem input {
-  background: #161b22;
-  border: 1px solid #30363d;
-  color: #e6edf3;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-family: inherit;
+  line-height: 1.45;
 }
 
 .nf-run {
   background: #238636;
   border: 1px solid #2ea043;
   color: #ffffff;
-  padding: 8px 16px;
+  padding: 9px 16px;
   border-radius: 6px;
   font-family: inherit;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -88,10 +170,9 @@ textarea {
   resize: vertical;
 }
 
-.nf-io {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+.nf-muted {
+  color: #8b949e;
+  font-size: 0.85rem;
 }
 
 .nf-error {

@@ -1,6 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
+
+interface ProblemSummaryDto {
+  id: string;
+  title: string;
+  prompt: string;
+  starter_code: string;
+  test_count: number;
+  attempts: number;
+  best_score_percent: number;
+  completed: boolean;
+}
 
 interface TestCaseResultDto {
   test_id: string;
@@ -24,27 +35,81 @@ interface SubmissionResponse {
 }
 
 export default function App() {
-  const [problemId, setProblemId] = useState("warmup-hello");
-  const [source, setSource] = useState(
-    'name = input().strip()\nprint(f"Hello, {name}!")\n',
-  );
-  const [stdin, setStdin] = useState("NexForge\n");
-  const [expectedStdout, setExpectedStdout] = useState("Hello, NexForge!\n");
+  const [problems, setProblems] = useState<ProblemSummaryDto[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<SubmissionResponse | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    invoke<ProblemSummaryDto[]>("list_problems")
+      .then((list) => {
+        if (!active) return;
+        setProblems(list);
+        if (list.length > 0) {
+          setSelectedId(list[0].id);
+          setDrafts((prev) => {
+            const next = { ...prev };
+            for (const p of list) {
+              if (next[p.id] === undefined) {
+                next[p.id] = p.starter_code;
+              }
+            }
+            return next;
+          });
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(typeof err === "string" ? err : String(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selected = problems.find((p) => p.id === selectedId) ?? null;
+  const source = selected ? (drafts[selected.id] ?? selected.starter_code) : "";
+
+  function selectProblem(problem: ProblemSummaryDto) {
+    setSelectedId(problem.id);
+    setOutcome(null);
+    setError(null);
+  }
+
+  function updateSource(value: string) {
+    if (!selected) return;
+    setDrafts((prev) => ({ ...prev, [selected.id]: value }));
+  }
+
   async function handleRun() {
+    if (!selected) return;
     setRunning(true);
     setError(null);
     try {
-      const response = await invoke<SubmissionResponse>("run_python_submission", {
-        problemId,
+      const response = await invoke<SubmissionResponse>("run_catalog_submission", {
+        problemId: selected.id,
         source,
-        stdin,
-        expectedStdout,
       });
       setOutcome(response);
+      setProblems((prev) =>
+        prev.map((p) =>
+          p.id === selected.id
+            ? {
+                ...p,
+                attempts: response.attempts,
+                best_score_percent: response.best_score_percent,
+                completed: response.completed,
+              }
+            : p,
+        ),
+      );
     } catch (err) {
       setError(typeof err === "string" ? err : String(err));
       setOutcome(null);
@@ -54,91 +119,117 @@ export default function App() {
   }
 
   return (
-    <main className="nf-shell">
-      <header className="nf-header">
-        <h1>NexForge</h1>
-        <label className="nf-problem">
-          Problem ID
-          <input
-            type="text"
-            value={problemId}
-            onChange={(e) => setProblemId(e.target.value)}
-            disabled={running}
-          />
-        </label>
-        <button className="nf-run" onClick={handleRun} disabled={running}>
-          {running ? "Running..." : "Run Python"}
-        </button>
-      </header>
+    <div className="nf-layout">
+      <aside className="nf-sidebar">
+        <div className="nf-brand">
+          <h1>NexForge</h1>
+          <span className="nf-subtitle">Local Python Lab</span>
+        </div>
 
-      <section className="nf-editor">
-        <label>
-          Python Source
-          <textarea
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            spellCheck={false}
-            rows={12}
-          />
-        </label>
-      </section>
+        {loading ? (
+          <p className="nf-muted">Loading catalog...</p>
+        ) : (
+          <ul className="nf-problem-list">
+            {problems.map((problem) => (
+              <li key={problem.id}>
+                <button
+                  className={`nf-problem-item ${
+                    problem.id === selectedId ? "active" : ""
+                  }`}
+                  onClick={() => selectProblem(problem)}
+                  disabled={running}
+                >
+                  <div className="nf-problem-top">
+                    <span className="nf-problem-title">{problem.title}</span>
+                    <span
+                      className={`nf-badge ${
+                        problem.completed ? "done" : problem.attempts > 0 ? "wip" : ""
+                      }`}
+                    >
+                      {problem.completed
+                        ? "✓"
+                        : problem.attempts > 0
+                          ? `${problem.best_score_percent}%`
+                          : "—"}
+                    </span>
+                  </div>
+                  <div className="nf-problem-meta">
+                    {problem.test_count} tests · {problem.attempts} runs
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
 
-      <section className="nf-io">
-        <label>
-          stdin
-          <textarea
-            value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
-            spellCheck={false}
-            rows={4}
-          />
-        </label>
-        <label>
-          Expected stdout
-          <textarea
-            value={expectedStdout}
-            onChange={(e) => setExpectedStdout(e.target.value)}
-            spellCheck={false}
-            rows={4}
-          />
-        </label>
-      </section>
-
-      {error && (
-        <section className="nf-error">
-          <strong>Error:</strong> {error}
-        </section>
-      )}
-
-      {outcome && (
-        <section className={`nf-result ${outcome.passed ? "pass" : "fail"}`}>
-          <div className="nf-stats">
-            <span>
-              <strong>{outcome.passed ? "PASS" : "FAIL"}</strong> (
-              {outcome.passed_count}/{outcome.total_count})
-            </span>
-            <span>Score: {outcome.score_percent}%</span>
-            <span>Best: {outcome.best_score_percent}%</span>
-            <span>Attempts: {outcome.attempts}</span>
-            <span>Completed: {outcome.completed ? "Yes" : "No"}</span>
-          </div>
-
-          {outcome.results.map((tc) => (
-            <div key={tc.test_id} className="nf-case">
-              <div className="nf-case-head">
-                <span>{tc.test_id}</span>
-                <span>
-                  {tc.status} · exit {tc.exit_code ?? "killed"} · {tc.duration_ms}ms
-                </span>
+      <main className="nf-main">
+        {!selected ? (
+          <p className="nf-muted">
+            {error ? `Failed to load problems: ${error}` : "Select a problem to begin."}
+          </p>
+        ) : (
+          <>
+            <header className="nf-header">
+              <div>
+                <h2>{selected.title}</h2>
+                <p className="nf-prompt">{selected.prompt}</p>
               </div>
-              <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
-              {tc.stderr && (
-                <pre className="nf-stderr">{tc.stderr}</pre>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
-    </main>
+              <button className="nf-run" onClick={handleRun} disabled={running}>
+                {running ? "Running..." : `Run (${selected.test_count} tests)`}
+              </button>
+            </header>
+
+            <section className="nf-editor">
+              <label>
+                Python Source ({selected.id})
+                <textarea
+                  value={source}
+                  onChange={(e) => updateSource(e.target.value)}
+                  spellCheck={false}
+                  rows={12}
+                />
+              </label>
+            </section>
+
+            {error && (
+              <section className="nf-error">
+                <strong>Error:</strong> {error}
+              </section>
+            )}
+
+            {outcome && (
+              <section className={`nf-result ${outcome.passed ? "pass" : "fail"}`}>
+                <div className="nf-stats">
+                  <span>
+                    <strong>{outcome.passed ? "PASS" : "FAIL"}</strong> (
+                    {outcome.passed_count}/{outcome.total_count})
+                  </span>
+                  <span>Score: {outcome.score_percent}%</span>
+                  <span>Best: {outcome.best_score_percent}%</span>
+                  <span>Attempts: {outcome.attempts}</span>
+                  <span>Completed: {outcome.completed ? "Yes" : "No"}</span>
+                </div>
+
+                {outcome.results.map((tc) => (
+                  <div key={tc.test_id} className="nf-case">
+                    <div className="nf-case-head">
+                      <span>
+                        {tc.passed ? "✓" : "✗"} {tc.test_id}
+                      </span>
+                      <span>
+                        {tc.status} · exit {tc.exit_code ?? "killed"} · {tc.duration_ms}ms
+                      </span>
+                    </div>
+                    <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
+                    {tc.stderr && <pre className="nf-stderr">{tc.stderr}</pre>}
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+      </main>
+    </div>
   );
 }

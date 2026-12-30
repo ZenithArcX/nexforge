@@ -1,3 +1,5 @@
+mod catalog;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nf_config::AppPaths;
@@ -5,7 +7,7 @@ use nf_engine::{SubmissionInput, SubmissionOutcome, submit_solution};
 use nf_evaluation::TestCase;
 use nf_events::InMemoryEventSink;
 use nf_execution::{ExecutionLimits, LocalPythonExecutor};
-use nf_storage::SqliteProgressStore;
+use nf_storage::{ProgressStore, SqliteProgressStore};
 use serde::Serialize;
 
 /// Serialized per-test-case outcome returned to the UI.
@@ -75,6 +77,27 @@ impl From<&SubmissionOutcome> for SubmissionResponse {
     }
 }
 
+/// Serialized catalog entry shown in the problem sidebar.
+#[derive(Debug, Clone, Serialize)]
+pub struct ProblemSummaryDto {
+    /// Stable problem identifier.
+    pub id: String,
+    /// Human-readable title.
+    pub title: String,
+    /// Description of the required behavior.
+    pub prompt: String,
+    /// Seed source for a fresh attempt.
+    pub starter_code: String,
+    /// Number of test cases the problem is graded against.
+    pub test_count: usize,
+    /// Total attempts recorded for the problem.
+    pub attempts: u32,
+    /// Highest score recorded for the problem so far.
+    pub best_score_percent: u8,
+    /// Whether the problem has been completed at least once.
+    pub completed: bool,
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -88,7 +111,11 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![run_python_submission])
+        .invoke_handler(tauri::generate_handler![
+            run_python_submission,
+            list_problems,
+            run_catalog_submission
+        ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }
@@ -104,21 +131,7 @@ fn run_python_submission(
     stdin: String,
     expected_stdout: String,
 ) -> Result<SubmissionResponse, String> {
-    let paths = AppPaths::detect()?;
-    std::fs::create_dir_all(&paths.data_dir).map_err(|error| {
-        format!(
-            "failed to create data directory {}: {error}",
-            paths.data_dir.display()
-        )
-    })?;
-
-    let db_path = paths.data_dir.join("nexforge.db");
-    let store = SqliteProgressStore::open(&db_path).map_err(|error| {
-        format!(
-            "failed to open progress store at {}: {error}",
-            db_path.display()
-        )
-    })?;
+    let store = open_store()?;
 
     let input = SubmissionInput {
         submission_id: new_submission_id(),
@@ -142,6 +155,79 @@ fn run_python_submission(
     );
 
     Ok(SubmissionResponse::from(&outcome))
+}
+
+/// Returns the built-in catalog with persisted progress badges attached.
+#[tauri::command]
+fn list_problems() -> Result<Vec<ProblemSummaryDto>, String> {
+    let store = open_store()?;
+
+    Ok(catalog::builtin_problems()
+        .into_iter()
+        .map(|problem| {
+            let progress = store.get_progress(&problem.id);
+            ProblemSummaryDto {
+                test_count: problem.test_cases.len(),
+                attempts: progress.as_ref().map_or(0, |entry| entry.attempts),
+                best_score_percent: progress
+                    .as_ref()
+                    .map_or(0, |entry| entry.best_score_percent),
+                completed: progress.is_some_and(|entry| entry.completed),
+                id: problem.id,
+                title: problem.title,
+                prompt: problem.prompt,
+                starter_code: problem.starter_code,
+            }
+        })
+        .collect())
+}
+
+/// Runs every test case of a catalog problem and persists the outcome.
+#[tauri::command]
+fn run_catalog_submission(
+    problem_id: String,
+    source: String,
+) -> Result<SubmissionResponse, String> {
+    let problem = catalog::find_problem(&problem_id)
+        .ok_or_else(|| format!("unknown problem id: {problem_id}"))?;
+    let store = open_store()?;
+
+    let input = SubmissionInput {
+        submission_id: new_submission_id(),
+        language: "python".to_string(),
+        problem_id: problem.id,
+        source,
+        limits: ExecutionLimits::default(),
+        test_cases: problem.test_cases,
+    };
+
+    let outcome = submit_solution(
+        &input,
+        &LocalPythonExecutor::default(),
+        &InMemoryEventSink::default(),
+        &store,
+    );
+
+    Ok(SubmissionResponse::from(&outcome))
+}
+
+/// Opens the SQLite progress store, creating the data directory if needed.
+fn open_store() -> Result<SqliteProgressStore, String> {
+    let paths = AppPaths::detect()?;
+    std::fs::create_dir_all(&paths.data_dir).map_err(|error| {
+        format!(
+            "failed to create data directory {}: {error}",
+            paths.data_dir.display()
+        )
+    })?;
+
+    let db_path = paths.data_dir.join("nexforge.db");
+    SqliteProgressStore::open(&db_path).map_err(|error| {
+        format!(
+            "failed to open progress store at {}: {error}",
+            db_path.display()
+        )
+    })
 }
 
 /// Builds a submission id from the current Unix epoch milliseconds.

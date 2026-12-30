@@ -2,7 +2,7 @@
 
 - **Current Milestone:** M6 — Observability & Multi-Test Evaluation
 - **Active Branch:** `master`
-- **Last Verified Milestone:** `NF-014` (`stderr`, `exit_code`, `duration_ms` surfaced end-to-end)
+- **Last Verified Milestone:** `NF-015` (problem catalog sidebar + SQLite progress badges live)
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete.
@@ -19,7 +19,8 @@
 - **NF-011**: `LocalPythonExecutor` in `nf-execution/src/python.rs` (isolated `-I`, piped stdin, capped drain threads, timeout kill).
 - **NF-012**: Scaffolded `apps/desktop` (Vite + React + TS + Tauri 2) and wired `run_python_submission`.
 - **NF-013**: Minimal Python runner UI verified live in Tauri window.
-- **NF-014**: Added `stderr`, `exit_code`, and `duration_ms` to `TestCaseResult` and `TestCaseResultDto`; rendered them in `App.tsx` and cleared starter `index.css` borders.
+- **NF-014** (`d60e056`): Surfaced `stderr`, `exit_code`, and `duration_ms` in `TestCaseResult`, `TestCaseResultDto`, and UI.
+- **NF-015**: Added built-in multi-test-case catalog (`apps/desktop/src-tauri/src/catalog.rs`), `list_problems` / `run_catalog_submission` commands, and progress sidebar in `App.tsx`.
 
 ## In Progress
 - None.
