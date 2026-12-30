@@ -4,6 +4,7 @@ members = [
     "engine/crates/nf-core",
     "engine/crates/nf-config",
     "engine/crates/nf-events",
+    "engine/crates/nf-runtime",
 ]
 
 [workspace.package]
