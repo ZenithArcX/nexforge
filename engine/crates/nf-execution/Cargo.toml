@@ -1,0 +1,8 @@
+[package]
+name = "nf-execution"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "NexForge execution request/result contracts, limits, and stub executor"
+
+[dependencies]
