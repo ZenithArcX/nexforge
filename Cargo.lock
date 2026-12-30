@@ -3,5 +3,9 @@
 version = 4
 
 [[package]]
+name = "nf-config"
+version = "0.1.0"
+
+[[package]]
 name = "nf-core"
 version = "0.1.0"
