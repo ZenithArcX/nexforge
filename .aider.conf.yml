@@ -8,3 +8,5 @@ read:
   - AGENTS.md
   - PROJECT_STATUS.md
   - NEXT_TASK.md
+pretty: false
+show-model-warnings: false

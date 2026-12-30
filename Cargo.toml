@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["engine/crates/nf-core"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"

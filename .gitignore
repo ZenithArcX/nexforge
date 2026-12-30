@@ -4,3 +4,6 @@
 .aider*
 !.aider.conf.yml
 !.aiderignore
+
+# Rust build output
+target/
