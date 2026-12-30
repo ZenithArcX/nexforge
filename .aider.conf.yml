@@ -1,0 +1,10 @@
+model: openai/deepseek/deepseek-v4.1-flash-1017
+edit-format: diff
+auto-commits: false
+attribute-author: false
+attribute-committer: false
+attribute-co-authored-by: false
+read:
+  - AGENTS.md
+  - PROJECT_STATUS.md
+  - NEXT_TASK.md

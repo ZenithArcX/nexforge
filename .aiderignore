@@ -1,0 +1,19 @@
+# Build outputs & dependencies
+target/
+node_modules/
+dist/
+artifacts/
+.venv/
+__pycache__/
+
+# Local state & caches
+.git/
+.cache/
+.env
+*.log
+
+# Lockfiles (kept in Git, excluded from routine AI context)
+Cargo.lock
+package-lock.json
+pnpm-lock.yaml
+uv.lock
