@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 
@@ -198,12 +198,12 @@ function tokenizePython(source: string): Token[] {
   return tokens;
 }
 
-function highlightPython(source: string) {
-  return tokenizePython(source).map((token, index) =>
+function highlightPython(code: string): ReactNode[] {
+  return tokenizePython(code).map((token, index) =>
     token.kind === "plain" ? (
       <span key={index}>{token.text}</span>
     ) : (
-      <span key={index} className={`nf-tok-${token.kind}`}>
+      <span key={index} className={`tok-${token.kind}`}>
         {token.text}
       </span>
     ),
@@ -653,7 +653,7 @@ export default function App() {
                     ))}
                   </div>
                   <div className="nf-editor-stack">
-                    <pre className="nf-highlight" ref={highlightRef} aria-hidden="true">
+                    <pre className="editor-highlight" ref={highlightRef} aria-hidden="true">
                       {highlighted}
                     </pre>
                     <textarea

@@ -530,7 +530,7 @@ kbd {
   min-width: 0;
 }
 
-.nf-highlight {
+.editor-highlight {
   position: absolute;
   inset: 0;
   margin: 0;
@@ -572,24 +572,24 @@ kbd {
   background: rgba(56, 139, 253, 0.35);
 }
 
-.nf-tok-comment {
+.tok-comment {
   color: #6e7681;
   font-style: italic;
 }
 
-.nf-tok-string {
+.tok-string {
   color: #a5d6ff;
 }
 
-.nf-tok-keyword {
+.tok-keyword {
   color: #ff7b72;
 }
 
-.nf-tok-builtin {
+.tok-builtin {
   color: #d2a8ff;
 }
 
-.nf-tok-number {
+.tok-number {
   color: #79c0ff;
 }
 
