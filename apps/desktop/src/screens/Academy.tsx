@@ -344,6 +344,12 @@ const EMPTY_CHAT: ChapterChat = { messages: [], error: null };
 /** Cap on attached chapter text so it fits a small local Ollama context window. */
 const ASK_CONTEXT_LIMIT = 3000;
 
+/** How many retrieved chunks ride along with a RAG-assisted question. */
+const RAG_TOP_K = 3;
+
+/** Hard cap on retrieved context so the local model's window stays comfortable. */
+const RAG_CONTEXT_LIMIT = 2400;
+
 const ASK_PERSONA = [
   "You are the NexForge Academy tutor: a pragmatic, slightly sarcastic senior systems engineer.",
   "Keep paragraphs short. Lead with a concrete analogy, then the CPython internals and complexity behind it.",
@@ -458,6 +464,9 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const [chats, setChats] = useState<Record<string, ChapterChat>>({});
   const [askingId, setAskingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [useRag, setUseRag] = useState(false);
+  const [indexing, setIndexing] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<string | null>(null);
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const askCounterRef = useRef(0);
@@ -556,6 +565,24 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
       return;
     }
 
+    let context = chapterContext;
+    if (useRag) {
+      try {
+        const chunks = await invoke<string[]>("rag_search_academy", {
+          query: `${chapter.title}: ${prompt}`,
+          topK: RAG_TOP_K,
+        });
+        const retrieved = chunks.join("\n\n").slice(0, RAG_CONTEXT_LIMIT);
+        context = retrieved.trim() === "" ? chapterContext : retrieved;
+      } catch (err) {
+        patchChat(chapterId, (current) => ({
+          ...current,
+          error: typeof err === "string" ? err : String(err),
+        }));
+        return;
+      }
+    }
+
     setAskingId(chapterId);
     patchChat(chapterId, (current) => ({
       messages: [...current.messages, { id: nextAskId("user"), role: "user", content: prompt }],
@@ -569,7 +596,7 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
         model: settings.aiModel,
         apiKey: settings.aiApiKey,
         systemPrompt: ASK_PERSONA,
-        userPrompt: `Chapter: ${chapter.title}\n\nChapter context:\n${chapterContext}\n\nQuestion: ${prompt}`,
+        userPrompt: `Chapter: ${chapter.title}\n\nContext:\n${context}\n\nQuestion: ${prompt}`,
       });
       patchChat(chapterId, (current) => ({
         messages: [
@@ -600,6 +627,21 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
         ...current,
         error: "Clipboard access is unavailable in this window.",
       }));
+    }
+  }
+
+  async function handleIndex() {
+    if (indexing) return;
+    setIndexing(true);
+    setIndexStatus(null);
+    try {
+      const count = await invoke<number>("rag_index_academy");
+      setIndexStatus(`Indexed ${count} chunk${count === 1 ? "" : "s"}.`);
+      setUseRag(true);
+    } catch (err) {
+      setIndexStatus(typeof err === "string" ? err : String(err));
+    } finally {
+      setIndexing(false);
     }
   }
 
@@ -890,6 +932,31 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
               ✕
             </button>
           </div>
+
+          <div className="nf-academy-ai-actions">
+            <button
+              className="nf-topbar-btn"
+              onClick={() => void handleIndex()}
+              disabled={indexing}
+              title="Embed the unpacked chapter packs into a local index"
+            >
+              {indexing ? "Indexing…" : "Index Books"}
+            </button>
+            <label className="nf-muted nf-home-note">
+              <input
+                type="checkbox"
+                checked={useRag}
+                onChange={(event) => setUseRag(event.target.checked)}
+              />{" "}
+              Use RAG
+            </label>
+          </div>
+
+          {indexStatus && (
+            <p className="nf-muted nf-home-note" role="status">
+              {indexStatus}
+            </p>
+          )}
 
           <div className="nf-academy-quick">
             {ASK_QUICK_ACTIONS.map((action) => (

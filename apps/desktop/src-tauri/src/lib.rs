@@ -186,7 +186,9 @@ pub fn run() {
             list_submissions,
             get_diagnostics,
             ask_ai_mentor,
-            list_external_academy_chapters
+            list_external_academy_chapters,
+            rag_index_academy,
+            rag_search_academy
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -584,6 +586,399 @@ if not content:
     sys.exit(1)
 
 sys.stdout.write(content)
+"#;
+
+/// Base URL of the local Ollama daemon used for embeddings.
+const RAG_EMBEDDING_ENDPOINT: &str = "http://localhost:11434";
+
+/// Embedding model pulled locally; no network egress is required.
+const RAG_EMBEDDING_MODEL: &str = "nomic-embed-local:latest";
+
+/// Builds the local retrieval index over unpacked Academy chapter packs.
+///
+/// Reads `~/.local/share/nexforge/academy/*.json`, splits each chapter into
+/// ~800-character overlapping windows, embeds them one at a time against the
+/// local Ollama daemon, and atomically rewrites `academy_index.json`.
+/// Returns the number of indexed chunks.
+#[tauri::command]
+async fn rag_index_academy() -> Result<usize, String> {
+    let (academy_dir, index_path) = academy_paths()?;
+    let payload = serde_json::json!({
+        "academy_dir": academy_dir.display().to_string(),
+        "index_path": index_path.display().to_string(),
+        "endpoint": RAG_EMBEDDING_ENDPOINT,
+        "model": RAG_EMBEDDING_MODEL,
+    })
+    .to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let stdout = run_python_bridge(
+            RAG_INDEX_BRIDGE,
+            &payload,
+            std::time::Duration::from_secs(900),
+        )?;
+        stdout
+            .trim()
+            .parse::<usize>()
+            .map_err(|error| format!("the indexer returned an unexpected reply: {error}"))
+    })
+    .await
+    .map_err(|error| format!("task join error: {error}"))?
+}
+
+/// Retrieves the `top_k` Academy chunks closest to `query`.
+///
+/// Embeds the query locally, scores every stored chunk with pure-Python cosine
+/// similarity, and returns the best matches prefixed with `[source_title]`.
+#[tauri::command]
+async fn rag_search_academy(query: String, top_k: usize) -> Result<Vec<String>, String> {
+    let (_, index_path) = academy_paths()?;
+    let payload = serde_json::json!({
+        "query": query,
+        "top_k": top_k,
+        "index_path": index_path.display().to_string(),
+        "endpoint": RAG_EMBEDDING_ENDPOINT,
+        "model": RAG_EMBEDDING_MODEL,
+    })
+    .to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let stdout = run_python_bridge(
+            RAG_SEARCH_BRIDGE,
+            &payload,
+            std::time::Duration::from_secs(60),
+        )?;
+        serde_json::from_str::<Vec<String>>(stdout.trim())
+            .map_err(|error| format!("the search returned an unexpected reply: {error}"))
+    })
+    .await
+    .map_err(|error| format!("task join error: {error}"))?
+}
+
+/// Resolves the Academy pack directory and the sibling RAG index path.
+fn academy_paths() -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Err("HOME environment variable is not set".to_string());
+    };
+    let base = std::path::Path::new(&home)
+        .join(".local")
+        .join("share")
+        .join("nexforge");
+
+    Ok((base.join("academy"), base.join("academy_index.json")))
+}
+
+/// Runs a stdlib-only Python bridge and returns its stdout.
+///
+/// `payload` is written to the child's stdin (keeping prompts out of `ps`),
+/// both pipes are drained on their own threads, and the process is killed when
+/// `timeout` elapses. A non-zero exit turns stderr into the error message.
+fn run_python_bridge(
+    script: &str,
+    payload: &str,
+    timeout: std::time::Duration,
+) -> Result<String, String> {
+    let mut child = std::process::Command::new("python3")
+        .arg("-I")
+        .arg("-c")
+        .arg(script)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| {
+            format!("failed to start the local RAG bridge (python3 is required): {error}")
+        })?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        stdin
+            .write_all(payload.as_bytes())
+            .map_err(|error| format!("failed to send the request to the RAG bridge: {error}"))?;
+    }
+
+    let stdout_handle = child.stdout.take().map(|mut stdout| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buffer = String::new();
+            let _ = stdout.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buffer = String::new();
+            let _ = stderr.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("the local RAG bridge timed out".to_string());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(error) => return Err(format!("failed to wait for the RAG bridge: {error}")),
+        }
+    };
+
+    let stdout = stdout_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let stderr = stderr_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+
+    if !status.success() {
+        let message = stderr.trim();
+        return Err(if message.is_empty() {
+            "the local RAG bridge failed with no detail".to_string()
+        } else {
+            message.to_string()
+        });
+    }
+
+    Ok(stdout)
+}
+
+/// Stdlib-only chunker/embedder that writes the retrieval index.
+///
+/// Nothing beyond `urllib.request` and `json` is imported, so the bridge runs
+/// under `python3 -I` without touching site-packages.
+const RAG_INDEX_BRIDGE: &str = r#"
+import json, os, sys, urllib.error, urllib.request
+
+CHUNK_SIZE = 800
+CHUNK_OVERLAP = 120
+
+payload = json.load(sys.stdin)
+academy_dir = payload.get("academy_dir") or ""
+index_path = payload.get("index_path") or ""
+endpoint = (payload.get("endpoint") or "").rstrip("/")
+model = payload.get("model") or ""
+
+if not academy_dir or not index_path or not endpoint or not model:
+    sys.stderr.write("The local RAG index is not configured (missing paths or model).")
+    sys.exit(1)
+
+if not os.path.isdir(academy_dir):
+    sys.stderr.write(f"No academy directory at {academy_dir}. Add chapter packs, then index again.")
+    sys.exit(1)
+
+
+def embed(text):
+    request = urllib.request.Request(
+        endpoint + "/api/embeddings",
+        data=json.dumps({"model": model, "prompt": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"embeddings returned HTTP {error.code}: {detail}")
+    except Exception as error:
+        raise RuntimeError(f"could not embed at {endpoint}: {error}. Is Ollama running?")
+
+    vector = data.get("embedding")
+    if not isinstance(vector, list) or not vector:
+        raise RuntimeError(
+            f"no embedding vector from {model}. Pull it first: ollama pull {model}"
+        )
+    return [round(float(value), 6) for value in vector]
+
+
+def flatten(node, out):
+    if isinstance(node, str):
+        text = node.strip()
+        if text:
+            out.append(text)
+    elif isinstance(node, list):
+        for item in node:
+            flatten(item, out)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key not in ("id", "title", "category", "readMinutes", "epubsHint"):
+                flatten(value, out)
+
+
+def chapter_text(record):
+    parts = []
+    title = record.get("title")
+    if isinstance(title, str) and title.strip():
+        parts.append(title.strip())
+    for key in ("simple", "deep"):
+        flatten(record.get(key), parts)
+    return "\n\n".join(parts)
+
+
+def chunk_text(text):
+    pieces = []
+    start = 0
+    while start < len(text):
+        end = min(start + CHUNK_SIZE, len(text))
+        piece = text[start:end].strip()
+        if piece:
+            pieces.append(piece)
+        if end >= len(text):
+            break
+        start = max(end - CHUNK_OVERLAP, start + 1)
+    return pieces
+
+
+files = sorted(name for name in os.listdir(academy_dir) if name.lower().endswith(".json"))
+
+chunks = []
+for name in files:
+    path = os.path.join(academy_dir, name)
+    if not os.path.isfile(path):
+        continue
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f"warning: skipping {name}: {error}\n")
+        continue
+    if not isinstance(record, dict):
+        continue
+    title = record.get("title")
+    source = title.strip() if isinstance(title, str) and title.strip() else name
+    for piece in chunk_text(chapter_text(record)):
+        chunks.append({"source": source, "text": piece})
+
+if not chunks:
+    sys.stderr.write(f"No readable chapters found in {academy_dir}.")
+    sys.exit(1)
+
+for chunk in chunks:
+    try:
+        chunk["embedding"] = embed(chunk["text"])
+    except RuntimeError as error:
+        sys.stderr.write(str(error))
+        sys.exit(1)
+
+temporary = index_path + ".tmp"
+try:
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump({"model": model, "chunks": chunks}, handle)
+    os.replace(temporary, index_path)
+except OSError as error:
+    sys.stderr.write(f"could not write the index to {index_path}: {error}")
+    sys.exit(1)
+
+sys.stdout.write(str(len(chunks)))
+"#;
+
+/// Stdlib-only retriever that ranks stored chunks with cosine similarity.
+const RAG_SEARCH_BRIDGE: &str = r#"
+import json, math, os, sys, urllib.error, urllib.request
+
+payload = json.load(sys.stdin)
+query = (payload.get("query") or "").strip()
+index_path = payload.get("index_path") or ""
+endpoint = (payload.get("endpoint") or "").rstrip("/")
+model = payload.get("model") or ""
+
+try:
+    top_k = int(payload.get("top_k") or 3)
+except (TypeError, ValueError):
+    top_k = 3
+if top_k < 1:
+    top_k = 1
+
+if not query:
+    sys.stderr.write("Type a question before searching the academy index.")
+    sys.exit(1)
+if not index_path or not endpoint or not model:
+    sys.stderr.write("The local RAG index is not configured (missing paths or model).")
+    sys.exit(1)
+if not os.path.isfile(index_path):
+    sys.stderr.write("No academy index yet. Click `Index Books` in the Ask AI drawer first.")
+    sys.exit(1)
+
+
+def embed(text):
+    request = urllib.request.Request(
+        endpoint + "/api/embeddings",
+        data=json.dumps({"model": model, "prompt": text}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"embeddings returned HTTP {error.code}: {detail}")
+    except Exception as error:
+        raise RuntimeError(f"could not embed at {endpoint}: {error}. Is Ollama running?")
+
+    vector = data.get("embedding")
+    if not isinstance(vector, list) or not vector:
+        raise RuntimeError(
+            f"no embedding vector from {model}. Pull it first: ollama pull {model}"
+        )
+    return [float(value) for value in vector]
+
+
+def cosine(left, right):
+    size = min(len(left), len(right))
+    dot = 0.0
+    norm_left = 0.0
+    norm_right = 0.0
+    for position in range(size):
+        a = float(left[position])
+        b = float(right[position])
+        dot += a * b
+        norm_left += a * a
+        norm_right += b * b
+    if norm_left <= 0.0 or norm_right <= 0.0:
+        return 0.0
+    return dot / (math.sqrt(norm_left) * math.sqrt(norm_right))
+
+
+try:
+    with open(index_path, "r", encoding="utf-8") as handle:
+        index = json.load(handle)
+except (OSError, ValueError) as error:
+    sys.stderr.write(f"could not read the academy index: {error}")
+    sys.exit(1)
+
+chunks = index.get("chunks") or []
+if not chunks:
+    sys.stderr.write("The academy index is empty. Click `Index Books` again.")
+    sys.exit(1)
+
+try:
+    vector = embed(query)
+except RuntimeError as error:
+    sys.stderr.write(str(error))
+    sys.exit(1)
+
+scored = []
+for chunk in chunks:
+    if not isinstance(chunk, dict):
+        continue
+    scored.append((cosine(vector, chunk.get("embedding") or []), chunk))
+scored.sort(key=lambda item: item[0], reverse=True)
+
+results = []
+for _, chunk in scored[:top_k]:
+    source = chunk.get("source") or "academy"
+    text = chunk.get("text") or ""
+    results.append(f"[{source}] {text}")
+
+sys.stdout.write(json.dumps(results))
 "#;
 
 /// Reports local environment health for the diagnostics screen.
