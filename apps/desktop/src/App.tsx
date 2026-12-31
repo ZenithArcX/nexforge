@@ -4,6 +4,7 @@ import "./App.css";
 import CommandPalette from "./components/CommandPalette";
 import Academy from "./screens/Academy";
 import AiMentor from "./screens/AiMentor";
+import EngineeringArena from "./screens/EngineeringArena";
 import HomeDashboard from "./screens/HomeDashboard";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
@@ -37,18 +38,10 @@ const SCREENS: ScreenDefinition[] = [
 
 type PlaceholderId = Exclude<
   ScreenId,
-  "home" | "academy" | "practice" | "mentor" | "settings" | "diagnostics"
+  "home" | "academy" | "arena" | "practice" | "mentor" | "settings" | "diagnostics"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  arena: {
-    summary: "Long-form engineering challenges that combine several modules into one build.",
-    items: [
-      "Multi-file project briefs",
-      "Architecture review checkpoints",
-      "Benchmark scoring against reference solutions",
-    ],
-  },
   assessments: {
     summary: "Timed assessment sets modelled on MNC hiring screens.",
     items: ["Timed test sessions", "Per-section scoring", "Post-assessment breakdown"],
@@ -328,6 +321,8 @@ export default function App() {
             <AiMentor settings={settings} onOpenSettings={() => setActiveScreen("settings")} />
           )}
 
+          {activeScreen === "arena" && <EngineeringArena tabSize={settings.tabSize} />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -359,6 +354,7 @@ export default function App() {
 
           {activeScreen !== "home" &&
             activeScreen !== "academy" &&
+            activeScreen !== "arena" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
             activeScreen !== "settings" &&
