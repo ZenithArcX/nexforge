@@ -7,6 +7,7 @@ import AiMentor from "./screens/AiMentor";
 import EngineeringArena from "./screens/EngineeringArena";
 import EpubReader from "./screens/EpubReader";
 import HomeDashboard from "./screens/HomeDashboard";
+import MncAssessments from "./screens/MncAssessments";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
 import Settings from "./screens/Settings";
@@ -42,6 +43,7 @@ type PlaceholderId = Exclude<
   ScreenId,
   | "home"
   | "academy"
+  | "assessments"
   | "epub-reader"
   | "arena"
   | "practice"
@@ -51,10 +53,6 @@ type PlaceholderId = Exclude<
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  assessments: {
-    summary: "Timed assessment sets modelled on MNC hiring screens.",
-    items: ["Timed test sessions", "Per-section scoring", "Post-assessment breakdown"],
-  },
   observatory: {
     summary: "Insight into your practice history and skill trends.",
     items: ["Topic mastery charts", "Attempt timelines", "Weak-area recommendations"],
@@ -334,6 +332,8 @@ export default function App() {
 
           {activeScreen === "arena" && <EngineeringArena tabSize={settings.tabSize} />}
 
+          {activeScreen === "assessments" && <MncAssessments />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -365,6 +365,7 @@ export default function App() {
 
           {activeScreen !== "home" &&
             activeScreen !== "academy" &&
+            activeScreen !== "assessments" &&
             activeScreen !== "epub-reader" &&
             activeScreen !== "arena" &&
             activeScreen !== "practice" &&
