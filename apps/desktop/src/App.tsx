@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 
@@ -32,6 +32,18 @@ interface SubmissionResponse {
   best_score_percent: number;
   completed: boolean;
   results: TestCaseResultDto[];
+}
+
+function renderPrompt(text: string) {
+  return text.split(/(`[^`]+`)/g).map((part, i) =>
+    part.startsWith("`") && part.endsWith("`") ? (
+      <code key={i} className="nf-inline-code">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      <span key={i}>{part}</span>
+    ),
+  );
 }
 
 export default function App() {
@@ -89,7 +101,7 @@ export default function App() {
   }
 
   async function handleRun() {
-    if (!selected) return;
+    if (!selected || running) return;
     setRunning(true);
     setError(null);
     try {
@@ -115,6 +127,27 @@ export default function App() {
       setOutcome(null);
     } finally {
       setRunning(false);
+    }
+  }
+
+  function handleEditorKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      void handleRun();
+      return;
+    }
+
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const indent = "    ";
+      const next = source.slice(0, start) + indent + source.slice(end);
+      updateSource(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + indent.length;
+      });
     }
   }
 
@@ -173,21 +206,30 @@ export default function App() {
             <header className="nf-header">
               <div>
                 <h2>{selected.title}</h2>
-                <p className="nf-prompt">{selected.prompt}</p>
+                <p className="nf-prompt">{renderPrompt(selected.prompt)}</p>
               </div>
-              <button className="nf-run" onClick={handleRun} disabled={running}>
+              <button
+                className="nf-run"
+                onClick={() => void handleRun()}
+                disabled={running}
+                title="Run tests (Ctrl+Enter)"
+              >
                 {running ? "Running..." : `Run (${selected.test_count} tests)`}
               </button>
             </header>
 
             <section className="nf-editor">
               <label>
-                Python Source ({selected.id})
+                <span>
+                  Python Source ({selected.id}) · <kbd>Tab</kbd> = 4 spaces ·{" "}
+                  <kbd>Ctrl+Enter</kbd> to run
+                </span>
                 <textarea
                   value={source}
                   onChange={(e) => updateSource(e.target.value)}
+                  onKeyDown={handleEditorKeyDown}
                   spellCheck={false}
-                  rows={12}
+                  rows={14}
                 />
               </label>
             </section>

@@ -110,7 +110,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 920px;
   width: 100%;
 }
 
@@ -235,4 +234,22 @@ textarea {
   background: #2b1114;
   border: 1px solid #f85149;
   color: #ffa198;
+}
+
+.nf-inline-code {
+  background: #21262d;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.85em;
+  color: #e6edf3;
+}
+
+kbd {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.78em;
+  color: #c9d1d9;
 }

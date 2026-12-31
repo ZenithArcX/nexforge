@@ -2,7 +2,7 @@
 
 - **Current Milestone:** M6 — Observability & Multi-Test Evaluation
 - **Active Branch:** `master`
-- **Last Verified Milestone:** `NF-015` (problem catalog sidebar + SQLite progress badges live)
+- **Last Verified Milestone:** `NF-016` (editor UX polish: Tab indent, Ctrl+Enter, full-width, inline code prompts)
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete.
@@ -20,7 +20,8 @@
 - **NF-012**: Scaffolded `apps/desktop` (Vite + React + TS + Tauri 2) and wired `run_python_submission`.
 - **NF-013**: Minimal Python runner UI verified live in Tauri window.
 - **NF-014** (`d60e056`): Surfaced `stderr`, `exit_code`, and `duration_ms` in `TestCaseResult`, `TestCaseResultDto`, and UI.
-- **NF-015**: Added built-in multi-test-case catalog (`apps/desktop/src-tauri/src/catalog.rs`), `list_problems` / `run_catalog_submission` commands, and progress sidebar in `App.tsx`.
+- **NF-015** (`68e7af6`): Built-in multi-test-case catalog (`apps/desktop/src-tauri/src/catalog.rs`), `list_problems` / `run_catalog_submission`, and progress sidebar.
+- **NF-016**: Editor UX polish (`Tab` 4-space indent, `Ctrl+Enter` run, full-width layout, inline `<code>` prompt rendering).
 
 ## In Progress
 - None.

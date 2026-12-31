@@ -1,7 +1,11 @@
 # Next Task
 
-- **ID:** NF-016
-- **Milestone:** M6 — Observability & Multi-Test Evaluation
-- **Title:** TBD (Editor UX Polish, External Problem Loading, or Release Build)
+- **ID:** NF-017
+- **Milestone:** M7 — External Catalog & Release Packaging
+- **Title:** Load External JSON Problem Packs from `AppPaths::data_dir/problems`
 - **Scope:**
-  - Choose next vertical slice on top of the working multi-problem desktop app.
+  - Read optional `*.json` problem files from `AppPaths::data_dir/problems` and merge them with the built-in catalog so new drills can be added without recompiling Rust.
+  - Keep `nf-*` crates untouched (`serde` stays strictly inside `apps/desktop/src-tauri`).
+- **Acceptance Criteria:**
+  - `cargo fmt --check`, `cargo check -p app`, `cargo test --workspace --lib`, and `npm run build` pass.
+  - Dropping a valid JSON problem file into the problems folder makes it show up in the sidebar on launch.
