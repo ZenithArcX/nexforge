@@ -210,6 +210,129 @@ function highlightPython(code: string): ReactNode[] {
   );
 }
 
+/** Opening characters that auto-insert their matching closer. */
+const PAIR_OPENERS: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+};
+
+/** Quote characters that auto-insert their matching closer. */
+const QUOTE_CHARS = new Set(['"', "'"]);
+
+/** A text edit plus the caret/selection range to restore after applying it. */
+interface TextEdit {
+  next: string;
+  start: number;
+  end: number;
+}
+
+/** Applies auto-close or skip-over editing for a single typed character. */
+function applyAutoEdit(source: string, start: number, end: number, key: string): TextEdit | null {
+  if (key.length !== 1) return null;
+
+  const paired: string | undefined = PAIR_OPENERS[key];
+  const closer = paired ?? (QUOTE_CHARS.has(key) ? key : null);
+
+  if (start !== end) {
+    if (!closer) return null;
+    const wrapped = `${key}${source.slice(start, end)}${closer}`;
+    return {
+      next: `${source.slice(0, start)}${wrapped}${source.slice(end)}`,
+      start: start + 1,
+      end: end + 1,
+    };
+  }
+
+  // A quote right after a backslash is an escape, not the start of a pair.
+  if (QUOTE_CHARS.has(key) && source.charAt(start - 1) === "\\") {
+    return null;
+  }
+
+  const isClosingChar = key === ")" || key === "]" || key === "}" || QUOTE_CHARS.has(key);
+  if (isClosingChar && source.charAt(start) === key) {
+    return { next: source, start: start + 1, end: start + 1 };
+  }
+
+  if (!closer) return null;
+
+  return {
+    next: `${source.slice(0, start)}${key}${closer}${source.slice(start)}`,
+    start: start + 1,
+    end: start + 1,
+  };
+}
+
+/** Backspace over a 4-space-aligned indent chunk instead of a single space. */
+function applyDedentBackspace(source: string, caret: number): TextEdit | null {
+  const lineStart = source.lastIndexOf("\n", caret - 1) + 1;
+  const before = source.slice(lineStart, caret);
+  if (before.length === 0 || !/^ +$/.test(before)) return null;
+
+  // Snap back to the previous 4-space tab stop (1-4 spaces removed).
+  const removeCount = ((before.length - 1) % 4) + 1;
+  const target = caret - removeCount;
+  return {
+    next: source.slice(0, target) + source.slice(caret),
+    start: target,
+    end: target,
+  };
+}
+
+/** Toggles `# ` comments on the current line or every line in the selection. */
+function toggleComment(source: string, selStart: number, selEnd: number): TextEdit {
+  const firstLineStart = source.lastIndexOf("\n", selStart - 1) + 1;
+  // A selection ending at a line start covers the line above it, not that line.
+  const trimmedEnd =
+    selEnd > selStart && source.charAt(selEnd - 1) === "\n" ? selEnd - 1 : selEnd;
+  const newlineAfter = source.indexOf("\n", trimmedEnd);
+  const lastLineEnd = newlineAfter === -1 ? source.length : newlineAfter;
+  const lines = source.slice(firstLineStart, lastLineEnd).split("\n");
+
+  const indentOf = (line: string) => line.length - line.trimStart().length;
+  const commentedWidth = (line: string) => {
+    const body = line.slice(indentOf(line));
+    return body.startsWith("# ") ? 2 : body.startsWith("#") ? 1 : 0;
+  };
+  const allCommented = lines.every((line) => commentedWidth(line) > 0);
+
+  const rebuilt: string[] = [];
+  const shifts: { lineStart: number; column: number; delta: number }[] = [];
+  let cursor = firstLineStart;
+
+  for (const line of lines) {
+    const indent = indentOf(line);
+    const width = commentedWidth(line);
+    if (allCommented) {
+      if (width > 0) {
+        rebuilt.push(line.slice(0, indent) + line.slice(indent + width));
+        shifts.push({ lineStart: cursor, column: indent, delta: -width });
+      } else {
+        rebuilt.push(line);
+      }
+    } else {
+      rebuilt.push(line.slice(0, indent) + "# " + line.slice(indent));
+      shifts.push({ lineStart: cursor, column: indent, delta: 2 });
+    }
+    cursor += line.length + 1;
+  }
+
+  const adjust = (position: number) => {
+    let shift = 0;
+    for (const change of shifts) {
+      if (position < change.lineStart) break;
+      if (position >= change.lineStart + change.column) shift += change.delta;
+    }
+    return position + shift;
+  };
+
+  const next = source.slice(0, firstLineStart) + rebuilt.join("\n") + source.slice(lastLineEnd);
+  const anchor = Math.max(0, Math.min(adjust(selStart), next.length));
+  const head = Math.max(0, Math.min(adjust(selEnd), next.length));
+
+  return { next, start: Math.min(anchor, head), end: Math.max(anchor, head) };
+}
+
 const DRAFTS_STORAGE_KEY = "nexforge_drafts_v1";
 
 function loadStoredDrafts(): Record<string, string> {
@@ -429,6 +552,33 @@ export default function App() {
       return;
     }
 
+    if ((e.ctrlKey || e.metaKey) && (e.key === "/" || e.code === "Slash")) {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const edit = toggleComment(source, target.selectionStart, target.selectionEnd);
+      updateSource(edit.next);
+      requestAnimationFrame(() => {
+        target.selectionStart = edit.start;
+        target.selectionEnd = edit.end;
+      });
+      return;
+    }
+
+    if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      const target = e.currentTarget;
+      if (target.selectionStart === target.selectionEnd) {
+        const edit = applyDedentBackspace(source, target.selectionStart);
+        if (edit) {
+          e.preventDefault();
+          updateSource(edit.next);
+          requestAnimationFrame(() => {
+            target.selectionStart = target.selectionEnd = edit.start;
+          });
+        }
+      }
+      return;
+    }
+
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const target = e.currentTarget;
@@ -457,6 +607,20 @@ export default function App() {
       requestAnimationFrame(() => {
         target.selectionStart = target.selectionEnd = start + indent.length;
       });
+      return;
+    }
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      const target = e.currentTarget;
+      const edit = applyAutoEdit(source, target.selectionStart, target.selectionEnd, e.key);
+      if (edit) {
+        e.preventDefault();
+        updateSource(edit.next);
+        requestAnimationFrame(() => {
+          target.selectionStart = edit.start;
+          target.selectionEnd = edit.end;
+        });
+      }
     }
   }
 
