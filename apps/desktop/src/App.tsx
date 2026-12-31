@@ -40,6 +40,14 @@ interface SubmissionResponse {
   results: TestCaseResultDto[];
 }
 
+interface SubmissionSummaryDto {
+  id: string;
+  problem_id: string;
+  language: string;
+  passed: boolean;
+  score_percent: number;
+}
+
 function renderPrompt(text: string) {
   return text.split(/(`[^`]+`)/g).map((part, i) =>
     part.startsWith("`") && part.endsWith("`") ? (
@@ -48,6 +56,156 @@ function renderPrompt(text: string) {
       </code>
     ) : (
       <span key={i}>{part}</span>
+    ),
+  );
+}
+
+type TokenKind = "plain" | "comment" | "string" | "keyword" | "builtin" | "number";
+
+interface Token {
+  kind: TokenKind;
+  text: string;
+}
+
+const PY_KEYWORDS = new Set([
+  "def",
+  "class",
+  "return",
+  "if",
+  "elif",
+  "else",
+  "for",
+  "while",
+  "in",
+  "and",
+  "or",
+  "not",
+  "True",
+  "False",
+  "None",
+  "import",
+  "from",
+  "as",
+  "with",
+  "try",
+  "except",
+  "finally",
+  "pass",
+  "break",
+  "continue",
+  "lambda",
+]);
+
+const PY_BUILTINS = new Set([
+  "print",
+  "input",
+  "len",
+  "range",
+  "int",
+  "str",
+  "float",
+  "list",
+  "dict",
+  "set",
+  "map",
+  "sum",
+  "min",
+  "max",
+  "sorted",
+  "enumerate",
+  "zip",
+]);
+
+const NUMBER_PATTERN =
+  /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*)(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/;
+
+function tokenizePython(source: string): Token[] {
+  const tokens: Token[] = [];
+  let plain = "";
+  let i = 0;
+
+  const flushPlain = () => {
+    if (plain.length > 0) {
+      tokens.push({ kind: "plain", text: plain });
+      plain = "";
+    }
+  };
+
+  while (i < source.length) {
+    const ch = source.charAt(i);
+
+    if (ch === "#") {
+      flushPlain();
+      let end = i;
+      while (end < source.length && source.charAt(end) !== "\n") end += 1;
+      tokens.push({ kind: "comment", text: source.slice(i, end) });
+      i = end;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'") {
+      flushPlain();
+      const triple = source.startsWith(ch.repeat(3), i);
+      const delimiter = triple ? ch.repeat(3) : ch;
+      let end = i + delimiter.length;
+      while (end < source.length) {
+        if (source.charAt(end) === "\\") {
+          end += 2;
+          continue;
+        }
+        if (source.startsWith(delimiter, end)) {
+          end += delimiter.length;
+          break;
+        }
+        if (!triple && source.charAt(end) === "\n") break;
+        end += 1;
+      }
+      tokens.push({ kind: "string", text: source.slice(i, end) });
+      i = end;
+      continue;
+    }
+
+    if (ch >= "0" && ch <= "9") {
+      const match = NUMBER_PATTERN.exec(source.slice(i));
+      if (match) {
+        flushPlain();
+        tokens.push({ kind: "number", text: match[0] });
+        i += match[0].length;
+        continue;
+      }
+    }
+
+    if (/[A-Za-z_]/.test(ch)) {
+      flushPlain();
+      let end = i;
+      while (end < source.length && /[A-Za-z0-9_]/.test(source.charAt(end))) end += 1;
+      const word = source.slice(i, end);
+      const kind: TokenKind = PY_KEYWORDS.has(word)
+        ? "keyword"
+        : PY_BUILTINS.has(word)
+          ? "builtin"
+          : "plain";
+      tokens.push({ kind, text: word });
+      i = end;
+      continue;
+    }
+
+    plain += ch;
+    i += 1;
+  }
+
+  flushPlain();
+  return tokens;
+}
+
+function highlightPython(source: string) {
+  return tokenizePython(source).map((token, index) =>
+    token.kind === "plain" ? (
+      <span key={index}>{token.text}</span>
+    ) : (
+      <span key={index} className={`nf-tok-${token.kind}`}>
+        {token.text}
+      </span>
     ),
   );
 }
@@ -89,6 +247,7 @@ export default function App() {
   const [hintOpen, setHintOpen] = useState(false);
   const gutterRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const highlightRef = useRef<HTMLPreElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +260,11 @@ export default function App() {
   const [customResult, setCustomResult] = useState<TestCaseResultDto | null>(null);
   const [customRunning, setCustomRunning] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState<SubmissionSummaryDto[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -137,9 +301,39 @@ export default function App() {
     persistDrafts(drafts);
   }, [drafts]);
 
+  useEffect(() => {
+    if (!selectedId) {
+      setHistory([]);
+      return;
+    }
+    let active = true;
+    setHistoryLoading(true);
+    setHistoryError(null);
+    invoke<SubmissionSummaryDto[]>("list_submissions", {
+      problemId: selectedId,
+      limit: 20,
+    })
+      .then((list) => {
+        if (active) setHistory(list);
+      })
+      .catch((err) => {
+        if (active) {
+          setHistoryError(typeof err === "string" ? err : String(err));
+          setHistory([]);
+        }
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, historyRefreshKey]);
+
   const selected = problems.find((p) => p.id === selectedId) ?? null;
   const source = selected ? (drafts[selected.id] ?? selected.starter_code) : "";
   const lineNumbers = source.split("\n").map((_, index) => index + 1);
+  const highlighted = highlightPython(source);
 
   const solvedCount = problems.filter((p) => p.completed).length;
   const solvedPercent =
@@ -189,6 +383,7 @@ export default function App() {
         source,
       });
       setOutcome(response);
+      setHistoryRefreshKey((key) => key + 1);
       setProblems((prev) =>
         prev.map((p) =>
           p.id === selected.id
@@ -267,9 +462,15 @@ export default function App() {
 
   function handleEditorScroll() {
     const editor = editorRef.current;
+    if (!editor) return;
     const gutter = gutterRef.current;
-    if (editor && gutter) {
+    if (gutter) {
       gutter.scrollTop = editor.scrollTop;
+    }
+    const highlight = highlightRef.current;
+    if (highlight) {
+      highlight.scrollTop = editor.scrollTop;
+      highlight.scrollLeft = editor.scrollLeft;
     }
   }
 
@@ -451,16 +652,22 @@ export default function App() {
                       </div>
                     ))}
                   </div>
-                  <textarea
-                    className="nf-editor-textarea"
-                    ref={editorRef}
-                    value={source}
-                    onChange={(e) => updateSource(e.target.value)}
-                    onKeyDown={handleEditorKeyDown}
-                    onScroll={handleEditorScroll}
-                    spellCheck={false}
-                    rows={14}
-                  />
+                  <div className="nf-editor-stack">
+                    <pre className="nf-highlight" ref={highlightRef} aria-hidden="true">
+                      {highlighted}
+                    </pre>
+                    <textarea
+                      className="nf-editor-textarea"
+                      ref={editorRef}
+                      value={source}
+                      onChange={(e) => updateSource(e.target.value)}
+                      onKeyDown={handleEditorKeyDown}
+                      onScroll={handleEditorScroll}
+                      spellCheck={false}
+                      wrap="off"
+                      rows={14}
+                    />
+                  </div>
                 </div>
               </label>
             </section>
@@ -536,6 +743,63 @@ export default function App() {
                         </div>
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="nf-history">
+              <div className="nf-scratch-head">
+                <button
+                  className="nf-hint-toggle"
+                  onClick={() => setHistoryOpen((open) => !open)}
+                  aria-expanded={historyOpen}
+                >
+                  {historyOpen ? "Hide history" : "History"}
+                </button>
+                <span className="nf-muted nf-scratch-note">
+                  {history.length} recent attempt{history.length === 1 ? "" : "s"}
+                </span>
+              </div>
+              {historyOpen && (
+                <div className="nf-history-body">
+                  {historyLoading ? (
+                    <p className="nf-muted">Loading history...</p>
+                  ) : historyError ? (
+                    <div className="nf-error">
+                      <strong>Error:</strong> {historyError}
+                    </div>
+                  ) : history.length === 0 ? (
+                    <p className="nf-muted">No attempts recorded yet.</p>
+                  ) : (
+                    <table className="nf-history-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Status</th>
+                          <th>Score</th>
+                          <th>Submission</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {history.map((entry, index) => (
+                          <tr key={entry.id}>
+                            <td>{history.length - index}</td>
+                            <td>
+                              <span
+                                className={`nf-history-badge ${
+                                  entry.passed ? "pass" : "miss"
+                                }`}
+                              >
+                                {entry.passed ? "✓" : "✗"}
+                              </span>
+                            </td>
+                            <td>{entry.score_percent}%</td>
+                            <td className="nf-history-id">{entry.id}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   )}
                 </div>
               )}

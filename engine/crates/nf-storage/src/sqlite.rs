@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{ProgressEntry, ProgressStore, SubmissionRecord};
+use crate::{ProgressEntry, ProgressStore, StorageError, SubmissionRecord};
 
 /// Durable [`ProgressStore`] backed by a single SQLite connection.
 ///
@@ -138,6 +138,44 @@ impl ProgressStore for SqliteProgressStore {
         .optional()
         .expect("failed to fetch progress")
     }
+
+    fn list_submissions_for_problem(
+        &self,
+        problem_id: &str,
+        limit: usize,
+    ) -> Result<Vec<SubmissionRecord>, StorageError> {
+        let conn = self.lock();
+        let mut statement = conn
+            .prepare(
+                "SELECT id, problem_id, language, source, passed, score_percent
+                 FROM submissions
+                 WHERE problem_id = ?1
+                 ORDER BY id DESC
+                 LIMIT ?2",
+            )
+            .map_err(|error| StorageError::new(format!("failed to prepare query: {error}")))?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = statement
+            .query_map(params![problem_id, limit], |row| {
+                Ok(SubmissionRecord {
+                    id: row.get(0)?,
+                    problem_id: row.get(1)?,
+                    language: row.get(2)?,
+                    source: row.get(3)?,
+                    passed: integer_to_bool(row.get(4)?),
+                    score_percent: integer_to_score(row.get(5)?),
+                })
+            })
+            .map_err(|error| StorageError::new(format!("failed to query submissions: {error}")))?;
+
+        let mut records = Vec::new();
+        for row in rows {
+            records.push(
+                row.map_err(|error| StorageError::new(format!("failed to read row: {error}")))?,
+            );
+        }
+        Ok(records)
+    }
 }
 
 /// Encodes a `bool` as the SQLite `INTEGER` values `0` or `1`.
@@ -230,5 +268,25 @@ mod tests {
             store.get_progress("item-1"),
             Some(sample_progress("item-1", 100, 2))
         );
+    }
+
+    #[test]
+    fn lists_submissions_newest_first_with_limit() {
+        let store = SqliteProgressStore::open_in_memory().expect("open in-memory store");
+        store.save_submission(sample_submission("sub-1"));
+        store.save_submission(sample_submission("sub-2"));
+        store.save_submission(sample_submission("sub-3"));
+
+        let all = store
+            .list_submissions_for_problem("problem-1", 10)
+            .expect("list submissions");
+        let ids: Vec<&str> = all.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(ids, vec!["sub-3", "sub-2", "sub-1"]);
+
+        let limited = store
+            .list_submissions_for_problem("problem-1", 2)
+            .expect("list submissions");
+        let ids: Vec<&str> = limited.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(ids, vec!["sub-3", "sub-2"]);
     }
 }

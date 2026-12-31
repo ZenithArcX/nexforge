@@ -42,6 +42,29 @@ pub struct ProgressEntry {
     pub attempts: u32,
 }
 
+/// Error returned by fallible [`ProgressStore`] operations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageError {
+    message: String,
+}
+
+impl StorageError {
+    /// Creates a new error with a human-readable message.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for StorageError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for StorageError {}
+
 /// Stores submissions and progress for the engine.
 ///
 /// Implementations may be in-memory (for tests) or durable (later
@@ -59,6 +82,17 @@ pub trait ProgressStore {
 
     /// Returns the progress entry for `item_id`, if one has been stored.
     fn get_progress(&self, item_id: &str) -> Option<ProgressEntry>;
+
+    /// Returns up to `limit` submissions for `problem_id`, newest first.
+    ///
+    /// Ordering relies on submission ids being monotonically increasing
+    /// (the engine derives them from the Unix epoch), so the most recent
+    /// attempt is returned first.
+    fn list_submissions_for_problem(
+        &self,
+        problem_id: &str,
+        limit: usize,
+    ) -> Result<Vec<SubmissionRecord>, StorageError>;
 }
 
 /// Test-friendly [`ProgressStore`] backed entirely by process memory.
@@ -97,6 +131,25 @@ impl ProgressStore for InMemoryProgressStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(item_id)
             .cloned()
+    }
+
+    fn list_submissions_for_problem(
+        &self,
+        problem_id: &str,
+        limit: usize,
+    ) -> Result<Vec<SubmissionRecord>, StorageError> {
+        let submissions = self
+            .submissions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut matching: Vec<SubmissionRecord> = submissions
+            .values()
+            .filter(|record| record.problem_id == problem_id)
+            .cloned()
+            .collect();
+        matching.sort_by(|left, right| right.id.cmp(&left.id));
+        matching.truncate(limit);
+        Ok(matching)
     }
 }
 
@@ -163,5 +216,25 @@ mod tests {
             store.get_progress("item-1"),
             Some(sample_progress("item-1", 100, 2))
         );
+    }
+
+    #[test]
+    fn lists_submissions_newest_first_with_limit() {
+        let store = InMemoryProgressStore::default();
+        store.save_submission(sample_submission("sub-1"));
+        store.save_submission(sample_submission("sub-2"));
+        store.save_submission(sample_submission("sub-3"));
+
+        let all = store
+            .list_submissions_for_problem("problem-1", 10)
+            .expect("list submissions");
+        let ids: Vec<&str> = all.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(ids, vec!["sub-3", "sub-2", "sub-1"]);
+
+        let limited = store
+            .list_submissions_for_problem("problem-1", 2)
+            .expect("list submissions");
+        let ids: Vec<&str> = limited.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(ids, vec!["sub-3", "sub-2"]);
     }
 }

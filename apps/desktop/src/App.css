@@ -512,19 +512,73 @@ kbd {
   height: 1.5em;
 }
 
-.nf-editor-textarea {
+.nf-editor-stack {
+  position: relative;
   flex: 1 1 auto;
-  width: auto;
   min-width: 0;
+}
+
+.nf-highlight {
+  position: absolute;
+  inset: 0;
   margin: 0;
   border: none;
   border-radius: 0;
   background: transparent;
+  color: #e6edf3;
   padding: 10px;
-  overflow: auto;
+  overflow: hidden;
+  font-family: inherit;
   font-size: 0.9rem;
   line-height: 1.5;
+  tab-size: 4;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.nf-editor-textarea {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: #e6edf3;
+  padding: 10px;
+  overflow: auto;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  tab-size: 4;
+  white-space: pre;
   resize: none;
+}
+
+.nf-editor-textarea::selection {
+  background: rgba(56, 139, 253, 0.35);
+}
+
+.nf-tok-comment {
+  color: #6e7681;
+  font-style: italic;
+}
+
+.nf-tok-string {
+  color: #a5d6ff;
+}
+
+.nf-tok-keyword {
+  color: #ff7b72;
+}
+
+.nf-tok-builtin {
+  color: #d2a8ff;
+}
+
+.nf-tok-number {
+  color: #79c0ff;
 }
 
 .nf-scratchpad {
@@ -581,4 +635,72 @@ kbd {
 
 .nf-scratch-result.fail {
   border-color: #f85149;
+}
+
+.nf-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.nf-history-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nf-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.nf-history-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #8b949e;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 4px 8px;
+  border-bottom: 1px solid #30363d;
+}
+
+.nf-history-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid #21262d;
+  color: #c9d1d9;
+}
+
+.nf-history-table tr:last-child td {
+  border-bottom: none;
+}
+
+.nf-history-badge {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  border: 1px solid #30363d;
+}
+
+.nf-history-badge.pass {
+  border-color: #1f6f3a;
+  color: #3fb950;
+}
+
+.nf-history-badge.miss {
+  border-color: #7d2a2a;
+  color: #f85149;
+}
+
+.nf-history-id {
+  color: #6e7681;
+  font-size: 0.75rem;
 }

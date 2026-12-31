@@ -127,6 +127,21 @@ pub struct ProblemSummaryDto {
     pub completed: bool,
 }
 
+/// Serialized summary of a single past submission.
+#[derive(Debug, Clone, Serialize)]
+pub struct SubmissionSummaryDto {
+    /// Caller-assigned submission identifier (also encodes its timestamp).
+    pub id: String,
+    /// Identifier of the problem this submission answers.
+    pub problem_id: String,
+    /// Language selector, e.g. `"python"`.
+    pub language: String,
+    /// Whether every test case passed.
+    pub passed: bool,
+    /// Score from `0` to `100`.
+    pub score_percent: u8,
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -144,7 +159,8 @@ pub fn run() {
             run_python_submission,
             list_problems,
             run_catalog_submission,
-            run_custom_stdin
+            run_custom_stdin,
+            list_submissions
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -280,6 +296,33 @@ fn run_custom_stdin(source: String, stdin: String) -> Result<TestCaseResultDto, 
         exit_code: result.exit_code,
         duration_ms: result.duration_ms,
     })
+}
+
+/// Returns recent submissions for a problem, newest first.
+///
+/// `limit` defaults to 20 attempts when omitted. Only metadata already stored
+/// in the submission record is returned; the full source is not included.
+#[tauri::command]
+fn list_submissions(
+    problem_id: String,
+    limit: Option<usize>,
+) -> Result<Vec<SubmissionSummaryDto>, String> {
+    let store = open_store()?;
+    let limit = limit.unwrap_or(20);
+    let records = store
+        .list_submissions_for_problem(&problem_id, limit)
+        .map_err(|error| error.to_string())?;
+
+    Ok(records
+        .into_iter()
+        .map(|record| SubmissionSummaryDto {
+            id: record.id,
+            problem_id: record.problem_id,
+            language: record.language,
+            passed: record.passed,
+            score_percent: record.score_percent,
+        })
+        .collect())
 }
 
 /// Opens the SQLite progress store, creating the data directory if needed.
