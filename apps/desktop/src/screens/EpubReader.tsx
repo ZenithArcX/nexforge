@@ -12,19 +12,35 @@ interface EpubChapter {
   codeExample: string;
 }
 
+/** Normalizes a snippet so line-ending and padding noise never hides real code. */
+function normalizeSnippet(code: string): string {
+  return code.replace(/\r\n?/g, "\n").trim();
+}
+
 /**
  * Stub snippets importers leave behind for code-less chapters.
- * Matched exactly, so a genuinely useful example is never hidden.
+ * Compared after normalization, so a genuinely useful example is never hidden.
  */
-const PLACEHOLDER_SNIPPETS = new Set([
-  "",
-  'print("hello")',
-  "print('hello')",
-  'print("Hello, world!")',
-  "print('Hello, world!')",
-  "pass",
-  "# Edit and run your experiment here\nprint('ready')",
-]);
+const PLACEHOLDER_SNIPPETS = new Set(
+  [
+    "",
+    "pass",
+    'print("hello")',
+    "print('hello')",
+    'print("Hello, world!")',
+    "print('Hello, world!')",
+    "# Edit and run your experiment here\nprint('ready')",
+  ].map(normalizeSnippet),
+);
+
+/** True when the chapter only carries the importer's stub or an empty body. */
+function isPlaceholderSnippet(code: string): boolean {
+  const normalized = normalizeSnippet(code);
+  return (
+    PLACEHOLDER_SNIPPETS.has(normalized) ||
+    normalized.startsWith("# Edit and run your experiment here")
+  );
+}
 
 /** Narrows an unknown JSON value to a plain object record. */
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -85,7 +101,8 @@ function parseChapter(raw: string): EpubChapter | null {
       ? Math.round(minutes)
       : 1;
 
-  const code = readString(simple, "codeExample").replace(/\s+$/, "");
+  const rawCode = readString(simple, "codeExample");
+  const code = isPlaceholderSnippet(rawCode) ? "" : rawCode.replace(/\s+$/, "");
 
   return {
     id,
@@ -94,7 +111,7 @@ function parseChapter(raw: string): EpubChapter | null {
     readMinutes,
     source: readString(record, "epubsHint"),
     summary,
-    codeExample: PLACEHOLDER_SNIPPETS.has(code) ? "" : code,
+    codeExample: code,
   };
 }
 
@@ -192,6 +209,21 @@ function countLocations(chapters: EpubChapter[]): number {
   return Math.max(1, Math.ceil(characters / CHARS_PER_LOCATION));
 }
 
+/**
+ * Mirrors `slugify` in `scripts/epub_to_academy.py`, so an import can select the
+ * chapters belonging to the book that was just unpacked.
+ */
+function slugifyBookName(path: string): string {
+  const fileName = path.split(/[\\/]/).pop() ?? "";
+  const stem = fileName.replace(/\.epub$/i, "");
+  const slug = stem
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return slug === "" ? "chapter" : slug;
+}
+
 /** Distraction-free reader for chapters imported from EPUB files. */
 export default function EpubReader() {
   const [chapters, setChapters] = useState<EpubChapter[]>([]);
@@ -200,7 +232,10 @@ export default function EpubReader() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [epubPath, setEpubPath] = useState("");
   const [importing, setImporting] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  /** Path of the book imported in this session, shown as an active-book pill. */
+  const [loadedBook, setLoadedBook] = useState<string | null>(null);
   /** Which reading layout is on screen. */
   const [mode, setMode] = useState<ViewMode>("chapter");
   /** Focus (maximize) mode: the reading pane fills the window. */
@@ -311,8 +346,11 @@ export default function EpubReader() {
             : (parsed[0]?.id ?? null),
         );
       }
+
+      return parsed;
     } catch (error) {
       setLoadError(typeof error === "string" ? error : String(error));
+      return [];
     } finally {
       setLoading(false);
     }
@@ -344,6 +382,18 @@ export default function EpubReader() {
     }
     return map;
   }, [bookChapters]);
+  /** File name of the active EPUB, or `null` before anything is loaded. */
+  const loadedBookName = useMemo(() => {
+    const fromSession = loadedBook?.trim() ?? "";
+    if (fromSession !== "") {
+      const parts = fromSession.split(/[\\/]/);
+      return parts[parts.length - 1] || fromSession;
+    }
+    const hint = chapter?.source.trim() ?? "";
+    if (hint === "") return null;
+    const match = hint.match(/([^\\/]+\.epub)\b/i);
+    return match ? match[1] : hint;
+  }, [loadedBook, chapter]);
 
   const percent = Math.round(scrollFraction * 100);
   const currentLocation = Math.max(
@@ -485,6 +535,24 @@ export default function EpubReader() {
     };
   }, [flushLocation]);
 
+  /** Opens the native picker and drops the chosen path into the input. */
+  async function handleBrowse() {
+    if (browsing) return;
+
+    setBrowsing(true);
+    setImportStatus(null);
+    try {
+      const picked = await invoke<string | null>("pick_epub_file");
+      if (typeof picked === "string" && picked.trim() !== "") {
+        setEpubPath(picked.trim());
+      }
+    } catch (error) {
+      setImportStatus(typeof error === "string" ? error : String(error));
+    } finally {
+      setBrowsing(false);
+    }
+  }
+
   async function handleImport() {
     const path = epubPath.trim();
     if (path === "" || importing) return;
@@ -494,8 +562,17 @@ export default function EpubReader() {
     try {
       const status = await invoke<string>("import_epub_to_academy", { epubPath: path });
       setImportStatus(status);
-      setEpubPath("");
-      await loadChapters();
+      setLoadedBook(path);
+      const refreshed = await loadChapters();
+
+      // Jump straight into the freshly unpacked book when it shows up.
+      const category = slugifyBookName(path);
+      const firstOfBook = refreshed.find((entry) => entry.category === category);
+      if (firstOfBook) {
+        setMode("chapter");
+        pendingScrollRef.current = 0;
+        setSelectedId(firstOfBook.id);
+      }
     } catch (error) {
       setImportStatus(typeof error === "string" ? error : String(error));
     } finally {
@@ -540,11 +617,26 @@ export default function EpubReader() {
           </div>
         )}
 
-        <div className="nf-reader-import">
-          <label className="nf-field">
-            <span className="nf-field-label">Import EPUB</span>
+        <p className="nf-muted nf-home-note">
+          Packs load from{" "}
+          <code className="nf-inline-code">~/.local/share/nexforge/academy/</code>.
+        </p>
+      </aside>
+
+      <section className="nf-reader-pane">
+        {/* Sticky reading top bar: EPUB picker, view mode, location, focus. */}
+        <div className="nf-reader-toolbar nf-reader-topbar">
+          <div className="nf-reader-epub">
+            <button
+              className="nf-topbar-btn"
+              onClick={() => void handleBrowse()}
+              disabled={browsing}
+              title="Pick an EPUB with the system file dialog"
+            >
+              {browsing ? "Browsing…" : "Browse EPUB"}
+            </button>
             <input
-              className="nf-input"
+              className="nf-input nf-reader-path"
               type="text"
               value={epubPath}
               onChange={(event) => setEpubPath(event.target.value)}
@@ -555,48 +647,48 @@ export default function EpubReader() {
               spellCheck={false}
               aria-label="Path to an EPUB file"
             />
-          </label>
-          <button
-            className="nf-topbar-btn"
-            onClick={() => void handleImport()}
-            disabled={importing || epubPath.trim() === ""}
-          >
-            {importing ? "Importing…" : "Import EPUB"}
-          </button>
-          {importStatus && (
-            <p className="nf-muted nf-home-note" role="status">
-              {importStatus}
-            </p>
-          )}
-          <p className="nf-muted nf-home-note">
-            Packs also load automatically from{" "}
-            <code className="nf-inline-code">~/.local/share/nexforge/academy/</code>.
-          </p>
-        </div>
-      </aside>
+            <button
+              className="nf-topbar-run"
+              onClick={() => void handleImport()}
+              disabled={importing || epubPath.trim() === ""}
+              title="Unpack this EPUB into the Academy shelf"
+            >
+              {importing ? "Importing…" : "Import"}
+            </button>
+            <span
+              className={`nf-reader-book-pill ${loadedBookName !== null ? "loaded" : ""}`}
+              title={
+                loadedBook?.trim() ||
+                chapter?.source ||
+                "No EPUB imported in this session"
+              }
+            >
+              {loadedBookName ?? "No EPUB loaded"}
+            </span>
+          </div>
 
-      <section className="nf-reader-pane">
-        <div className="nf-reader-toolbar">
+          <span className="nf-reader-toolbar-spacer" />
+
           <div className="nf-segmented" role="group" aria-label="Reading view mode">
             <button
               className={`nf-segment ${mode === "chapter" ? "active" : ""}`}
               onClick={() => changeMode("chapter")}
               aria-pressed={mode === "chapter"}
               disabled={chapter === null}
+              title="Read one part at a time with Prev / Next"
             >
-              Chapter
+              Parts
             </button>
             <button
               className={`nf-segment ${mode === "full" ? "active" : ""}`}
               onClick={() => changeMode("full")}
               aria-pressed={mode === "full"}
               disabled={bookChapters.length === 0}
+              title="Scroll the whole EPUB continuously"
             >
-              Full Book
+              Full EPUB
             </button>
           </div>
-
-          <span className="nf-reader-toolbar-spacer" />
 
           {chapter !== null && (
             <div className="nf-reader-location" aria-label="Reading location">
@@ -613,11 +705,17 @@ export default function EpubReader() {
             className={`nf-topbar-btn ${focused ? "active" : ""}`}
             onClick={() => setFocused((value) => !value)}
             aria-pressed={focused}
-            title="Toggle focus mode (F)"
+            title="Toggle focus mode (F, Esc to leave)"
           >
             {focused ? "Exit Focus" : "Focus"}
           </button>
         </div>
+
+        {importStatus && (
+          <p className="nf-reader-status nf-muted" role="status">
+            {importStatus}
+          </p>
+        )}
 
         <div className="nf-reader-scroll" ref={paneRef} onScroll={handleScroll}>
           {mode === "full" && bookChapters.length > 0 ? (
@@ -699,7 +797,7 @@ export default function EpubReader() {
               <p className="nf-reader-p">
                 {loading
                   ? "Looking for imported chapters…"
-                  : "Nothing imported yet. Paste the path to an EPUB file in the sidebar and choose Import EPUB."}
+                  : "Nothing imported yet. Use Browse EPUB in the top bar (or paste a path) and choose Import."}
               </p>
             </div>
           )}

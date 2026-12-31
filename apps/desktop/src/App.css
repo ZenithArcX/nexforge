@@ -2950,6 +2950,58 @@ kbd {
   flex: 1 1 auto;
 }
 
+/* Sticky reading top bar: EPUB picker + view mode + location + focus. */
+.nf-reader-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  row-gap: 6px;
+}
+
+.nf-reader-epub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nf-reader-path {
+  flex: 0 1 220px;
+  width: auto;
+  min-width: 120px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+.nf-reader-book-pill {
+  min-width: 0;
+  max-width: 200px;
+  padding: 2px 9px;
+  border: 1px solid var(--nf-border-muted);
+  border-radius: var(--nf-radius-pill);
+  background: var(--nf-bg-elevated);
+  color: var(--nf-text-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nf-reader-book-pill.loaded {
+  border-color: var(--nf-accent-green);
+  color: var(--nf-accent-green);
+}
+
+.nf-reader-status {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 4px var(--nf-space-4);
+  border-bottom: 1px solid var(--nf-border-muted);
+  background: var(--nf-bg-sunken);
+  font-size: 0.74rem;
+}
+
 .nf-segmented {
   display: inline-flex;
   border: 1px solid var(--nf-border);

@@ -188,6 +188,7 @@ pub fn run() {
             ask_ai_mentor,
             list_external_academy_chapters,
             import_epub_to_academy,
+            pick_epub_file,
             rag_index_academy,
             rag_search_academy
         ])
@@ -501,6 +502,79 @@ fn locate_epub_script() -> Result<std::path::PathBuf, String> {
             "could not find scripts/epub_to_academy.py; run the importer from the NexForge checkout"
                 .to_string()
         })
+}
+
+/// Opens a native file dialog so the user can pick an EPUB without typing a path.
+///
+/// Prefers `zenity` (GNOME/GTK) and falls back to `kdialog` (KDE). Returns
+/// `Ok(None)` when the dialog is dismissed and a readable error when no picker
+/// is installed. The subprocess runs on Tauri's blocking thread pool so a modal
+/// dialog never stalls the webview.
+#[tauri::command]
+async fn pick_epub_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(pick_epub_file_blocking)
+        .await
+        .map_err(|error| format!("task join error: {error}"))?
+}
+
+/// Blocking half of [`pick_epub_file`]: tries `zenity`, then `kdialog`.
+fn pick_epub_file_blocking() -> Result<Option<String>, String> {
+    let zenity = std::process::Command::new("zenity")
+        .arg("--file-selection")
+        .arg("--title=Select EPUB book")
+        .arg("--file-filter=EPUB books | *.epub *.EPUB")
+        .output();
+
+    match zenity {
+        Ok(output) => return picker_output_to_path("zenity", output),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("failed to launch zenity: {error}")),
+    }
+
+    let kdialog = std::process::Command::new("kdialog")
+        .arg("--getopenfilename")
+        .arg(".")
+        .arg("*.epub *.EPUB | EPUB Books")
+        .output();
+
+    match kdialog {
+        Ok(output) => picker_output_to_path("kdialog", output),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
+            "no file picker found: install `zenity` or `kdialog`, or paste the EPUB path manually"
+                .to_string(),
+        ),
+        Err(error) => Err(format!("failed to launch kdialog: {error}")),
+    }
+}
+
+/// Turns a picker's process output into a path, a cancellation, or an error.
+fn picker_output_to_path(
+    tool: &str,
+    output: std::process::Output,
+) -> Result<Option<String>, String> {
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if output.status.success() {
+        return Ok(if stdout.is_empty() {
+            None
+        } else {
+            Some(stdout)
+        });
+    }
+
+    // Both zenity and kdialog exit with code 1 when the dialog is dismissed.
+    if output.status.code() == Some(1) {
+        return Ok(None);
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    Err(if stderr.is_empty() {
+        format!(
+            "{tool} exited with code {:?} while picking an EPUB file",
+            output.status.code()
+        )
+    } else {
+        stderr
+    })
 }
 
 /// Asks the configured AI provider for a single mentor reply.
