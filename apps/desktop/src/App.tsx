@@ -8,6 +8,7 @@ import EngineeringArena from "./screens/EngineeringArena";
 import EpubReader from "./screens/EpubReader";
 import HomeDashboard from "./screens/HomeDashboard";
 import MncAssessments from "./screens/MncAssessments";
+import Observatory from "./screens/Observatory";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
 import Settings from "./screens/Settings";
@@ -48,15 +49,12 @@ type PlaceholderId = Exclude<
   | "arena"
   | "practice"
   | "mentor"
+  | "observatory"
   | "settings"
   | "diagnostics"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  observatory: {
-    summary: "Insight into your practice history and skill trends.",
-    items: ["Topic mastery charts", "Attempt timelines", "Weak-area recommendations"],
-  },
   devtools: {
     summary: "Inspection utilities for the engine and stored data.",
     items: [
@@ -334,6 +332,8 @@ export default function App() {
 
           {activeScreen === "assessments" && <MncAssessments />}
 
+          {activeScreen === "observatory" && <Observatory />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -370,6 +370,7 @@ export default function App() {
             activeScreen !== "arena" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
+            activeScreen !== "observatory" &&
             activeScreen !== "settings" &&
             activeScreen !== "diagnostics" && (
             <PlaceholderScreen
