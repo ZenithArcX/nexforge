@@ -7,12 +7,17 @@ license = ""
 repository = ""
 edition = "2024"
 rust-version = "1.92"
+default-run = "nexforge"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
 name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "nexforge"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }

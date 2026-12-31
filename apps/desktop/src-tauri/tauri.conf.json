@@ -3,6 +3,7 @@
   "productName": "nexforge",
   "version": "0.1.0",
   "identifier": "com.nexforge.desktop",
+  "mainBinaryName": "nexforge",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
