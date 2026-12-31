@@ -7,6 +7,7 @@ import AiMentor from "./screens/AiMentor";
 import DeveloperTools from "./screens/DeveloperTools";
 import EngineeringArena from "./screens/EngineeringArena";
 import EpubReader from "./screens/EpubReader";
+import Extensions from "./screens/Extensions";
 import HomeDashboard from "./screens/HomeDashboard";
 import MncAssessments from "./screens/MncAssessments";
 import Observatory from "./screens/Observatory";
@@ -56,13 +57,10 @@ type PlaceholderId = Exclude<
   | "settings"
   | "diagnostics"
   | "devtools"
+  | "extensions"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  extensions: {
-    summary: "Installable add-ons that extend the studio.",
-    items: ["Extension registry", "Sandboxed extension runtime", "Enable / disable per workspace"],
-  },
   projects: {
     summary: "Free-form workspaces for your own Python projects.",
     items: [
@@ -324,6 +322,8 @@ export default function App() {
 
           {activeScreen === "devtools" && <DeveloperTools tabSize={settings.tabSize} />}
 
+          {activeScreen === "extensions" && <Extensions />}
+
           {activeScreen === "assessments" && <MncAssessments />}
 
           {activeScreen === "observatory" && <Observatory />}
@@ -365,6 +365,7 @@ export default function App() {
             activeScreen !== "epub-reader" &&
             activeScreen !== "arena" &&
             activeScreen !== "devtools" &&
+            activeScreen !== "extensions" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
             activeScreen !== "observatory" &&
