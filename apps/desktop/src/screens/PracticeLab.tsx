@@ -260,7 +260,10 @@ function toggleComment(source: string, selStart: number, selEnd: number): TextEd
     const body = line.slice(indentOf(line));
     return body.startsWith("# ") ? 2 : body.startsWith("#") ? 1 : 0;
   };
-  const allCommented = lines.every((line) => commentedWidth(line) > 0);
+  // Empty lines carry no marker, so they must not veto the uncomment branch.
+  const nonEmpty = lines.filter((line) => line.trim() !== "");
+  const allCommented =
+    nonEmpty.length > 0 && nonEmpty.every((line) => commentedWidth(line) > 0);
 
   const rebuilt: string[] = [];
   const shifts: { lineStart: number; column: number; delta: number }[] = [];
@@ -962,7 +965,7 @@ export default function PracticeLab({
                           <td>
                             <span
                               className={`nf-history-badge ${
-                                entry.passed ? "pass" : "SI_SECRET_PASSWORD_9R3Q1MWJ"
+                                entry.passed ? "pass" : "miss"
                               }`}
                             >
                               {entry.passed ? "✓" : "✗"}
@@ -1061,7 +1064,7 @@ export default function PracticeLab({
                   {outcome && (
                     <span
                       className={`nf-console-score ${
-                        outcome.passed ? "pass" : "SI_SECRET_PASSWORD_5TD2VK88"
+                        outcome.passed ? "pass" : "fail"
                       }`}
                     >
                       {outcome.passed_count}/{outcome.total_count} · {outcome.score_percent}%
@@ -1110,7 +1113,7 @@ export default function PracticeLab({
                       {customResult && (
                         <div
                           className={`nf-scratch-result ${
-                            customResult.passed ? "pass" : "SI_SECRET_PASSWORD_ZQMW6PBN"
+                            customResult.passed ? "pass" : "fail"
                           }`}
                         >
                           <div className="nf-stats">
@@ -1146,12 +1149,12 @@ export default function PracticeLab({
                       {outcome && (
                         <section
                           className={`nf-result ${
-                            outcome.passed ? "pass" : "SI_SECRET_PASSWORD_3KAN8HVE"
+                            outcome.passed ? "pass" : "fail"
                           }`}
                         >
                           <div className="nf-stats">
                             <span>
-                              <strong>{outcome.passed ? "PASS" : "SI_SECRET_PASSWORD_MZ2BVQY7"}</strong> (
+                              <strong>{outcome.passed ? "PASS" : "FAIL"}</strong> (
                               {outcome.passed_count}/{outcome.total_count})
                             </span>
                             <span>Score: {outcome.score_percent}%</span>
