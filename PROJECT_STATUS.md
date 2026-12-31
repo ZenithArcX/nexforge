@@ -2,7 +2,7 @@
 
 - **Current Milestone:** M7 — External Catalog & Release Packaging (Complete)
 - **Active Branch:** `master`
-- **Last Verified Milestone:** `NF-018` (first production release build verified)
+- **Last Verified Milestone:** `NF-020` (catalog metadata, sidebar filters, and starter reset verified via `cargo test` and desktop build)
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete.
@@ -24,9 +24,12 @@
 - **NF-016**: Editor UX polish (`Tab` 4-space indent, `Ctrl+Enter` run, full-width layout, inline `<code>` prompt rendering).
 - **NF-017**: External JSON problem loading from `AppPaths::data_dir/problems` (`all_problems`, `find_problem_in`), overriding built-ins on matching IDs and skipping malformed files.
 - **NF-018**: Updated bundle identifier to `com.nexforge.desktop` and built first release artifacts (`14M` binary, `4.2M` `.deb`, `86M` `.AppImage`).
+- **NF-019**: Hidden test cases end to end — `TestCaseResult` carries `stdin`/`expected_stdout`/`hidden`, `nf-engine` copies them through, external problem JSON accepts an optional `hidden` flag, `TestCaseResultDto` masks stdin/expected stdout and blanks actual stdout for hidden cases, and the UI shows a masked "Hidden test case" badge while rendering expected-vs-actual panels for visible failures.
+
+- **NF-020**: Catalog metadata & sidebar filters — `CatalogProblem` and `ProblemSummaryDto` carry `topic`/`difficulty` (external JSON defaults to `general`/`easy` via serde defaults), the sidebar gained a search box plus difficulty/topic filter pills, a `n / total solved` counter with progress bar, per-card topic/difficulty tags, and a "Reset starter" button that restores the problem's `starter_code`; Tab indent, `Ctrl+Enter`, hidden-case masking, and expected-vs-actual panels are unchanged.
 
 ## In Progress
-- None.
+- **NF-021**: Release packaging polish (install the built `.deb` locally, shrink the binary via `strip`/LTO, add app icons).
 
 ## Blocked / Deferred
 - `docker` install deferred until full container/sandbox isolation.

@@ -77,6 +77,9 @@ pub fn submit_solution(
 
             TestCaseResult {
                 test_id: test_case.id.clone(),
+                stdin: test_case.stdin.clone(),
+                expected_stdout: test_case.expected_stdout.clone(),
+                hidden: test_case.hidden,
                 passed,
                 status: if passed {
                     "passed".to_string()

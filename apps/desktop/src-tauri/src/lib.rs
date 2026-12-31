@@ -19,7 +19,13 @@ pub struct TestCaseResultDto {
     pub passed: bool,
     /// Human-readable status, e.g. `"passed"` or `"wrong_output"`.
     pub status: String,
-    /// Stdout actually produced by the program.
+    /// Whether the case is hidden from the learner.
+    pub hidden: bool,
+    /// Data fed to the program's stdin (masked for hidden cases).
+    pub stdin: Option<String>,
+    /// Expected program stdout (masked for hidden cases).
+    pub expected_stdout: Option<String>,
+    /// Stdout actually produced by the program (empty for hidden cases).
     pub actual_stdout: String,
     /// Stderr actually produced by the program.
     pub stderr: String,
@@ -67,7 +73,22 @@ impl From<&SubmissionOutcome> for SubmissionResponse {
                     test_id: result.test_id.clone(),
                     passed: result.passed,
                     status: result.status.clone(),
-                    actual_stdout: result.actual_stdout.clone(),
+                    hidden: result.hidden,
+                    stdin: if result.hidden {
+                        None
+                    } else {
+                        Some(result.stdin.clone())
+                    },
+                    expected_stdout: if result.hidden {
+                        None
+                    } else {
+                        Some(result.expected_stdout.clone())
+                    },
+                    actual_stdout: if result.hidden {
+                        String::new()
+                    } else {
+                        result.actual_stdout.clone()
+                    },
                     stderr: result.stderr.clone(),
                     exit_code: result.exit_code,
                     duration_ms: result.duration_ms,
@@ -88,6 +109,10 @@ pub struct ProblemSummaryDto {
     pub prompt: String,
     /// Seed source for a fresh attempt.
     pub starter_code: String,
+    /// Coarse subject grouping, e.g. `"warmup"` or `"strings"`.
+    pub topic: String,
+    /// Relative difficulty label, e.g. `"easy"` or `"medium"`.
+    pub difficulty: String,
     /// Number of test cases the problem is graded against.
     pub test_count: usize,
     /// Total attempts recorded for the problem.
@@ -178,6 +203,8 @@ fn list_problems() -> Result<Vec<ProblemSummaryDto>, String> {
                 title: problem.title,
                 prompt: problem.prompt,
                 starter_code: problem.starter_code,
+                topic: problem.topic,
+                difficulty: problem.difficulty,
             }
         })
         .collect())

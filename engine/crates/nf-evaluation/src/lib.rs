@@ -28,6 +28,12 @@ pub struct TestCaseResult {
     pub status: String,
     /// Stdout actually produced by the program.
     pub actual_stdout: String,
+    /// Data fed to the program's stdin.
+    pub stdin: String,
+    /// Expected program stdout.
+    pub expected_stdout: String,
+    /// Whether the case is hidden from the learner.
+    pub hidden: bool,
     /// Stderr actually produced by the program.
     pub stderr: String,
     /// Process exit code, if the program terminated normally.
@@ -92,6 +98,9 @@ mod tests {
             passed,
             status: if passed { "passed" } else { "wrong_output" }.to_string(),
             actual_stdout: String::new(),
+            stdin: String::new(),
+            expected_stdout: String::new(),
+            hidden: false,
             stderr: String::new(),
             exit_code: Some(0),
             duration_ms: 0,

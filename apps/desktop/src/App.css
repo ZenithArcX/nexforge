@@ -236,6 +236,206 @@ textarea {
   color: #ffa198;
 }
 
+.nf-hidden-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #21262d;
+  border: 1px solid #30363d;
+  color: #8b949e;
+}
+
+.nf-io-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.nf-io-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8b949e;
+  margin-bottom: 4px;
+}
+
+.nf-io pre {
+  margin: 0;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  padding: 8px;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+}
+
+.nf-progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nf-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.75rem;
+  color: #8b949e;
+}
+
+.nf-solved {
+  font-weight: 600;
+  color: #c9d1d9;
+}
+
+.nf-progress-pct {
+  font-variant-numeric: tabular-nums;
+  color: #6e7681;
+}
+
+.nf-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: #21262d;
+  overflow: hidden;
+}
+
+.nf-progress-fill {
+  height: 100%;
+  background: #2ea043;
+  border-radius: inherit;
+  transition: width 160ms ease-out;
+}
+
+.nf-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nf-search {
+  width: 100%;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #e6edf3;
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 0.82rem;
+}
+
+.nf-search:focus {
+  outline: none;
+  border-color: #2ea043;
+}
+
+.nf-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nf-filter-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6e7681;
+}
+
+.nf-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nf-pill {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 999px;
+  color: #8b949e;
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+
+.nf-pill:hover {
+  border-color: #3d444d;
+  color: #c9d1d9;
+}
+
+.nf-pill.active {
+  background: #132018;
+  border-color: #2ea043;
+  color: #3fb950;
+}
+
+.nf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.nf-tag {
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  color: #8b949e;
+}
+
+.nf-tag-easy {
+  border-color: #1f6f3a;
+  color: #3fb950;
+}
+
+.nf-tag-medium {
+  border-color: #7a5c00;
+  color: #d29922;
+}
+
+.nf-tag-hard {
+  border-color: #7d2a2a;
+  color: #f85149;
+}
+
+.nf-empty {
+  padding: 6px 2px;
+}
+
+.nf-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.nf-reset {
+  background: #161b22;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nf-reset:hover:not(:disabled) {
+  border-color: #3d444d;
+}
+
+.nf-reset:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .nf-inline-code {
   background: #21262d;
   border: 1px solid #30363d;

@@ -19,6 +19,10 @@ pub struct CatalogProblem {
     pub prompt: String,
     /// Seed source shown in the editor for a fresh attempt.
     pub starter_code: String,
+    /// Coarse subject grouping, e.g. `"warmup"` or `"strings"`.
+    pub topic: String,
+    /// Relative difficulty label, e.g. `"easy"` or `"medium"`.
+    pub difficulty: String,
     /// Cases the submission is graded against.
     pub test_cases: Vec<TestCase>,
 }
@@ -44,6 +48,9 @@ struct ExternalTestCaseDto {
     stdin: String,
     /// Expected program stdout.
     expected_stdout: String,
+    /// Whether the case is hidden from the learner (defaults to `false`).
+    #[serde(default)]
+    hidden: bool,
 }
 
 /// JSON shape of an external problem file dropped into `data_dir/problems`.
@@ -57,8 +64,24 @@ struct ExternalProblemDto {
     prompt: String,
     /// Seed source shown in the editor for a fresh attempt.
     starter_code: String,
+    /// Coarse subject grouping (defaults to `"general"`).
+    #[serde(default = "default_topic")]
+    topic: String,
+    /// Relative difficulty label (defaults to `"easy"`).
+    #[serde(default = "default_difficulty")]
+    difficulty: String,
     /// Cases the submission is graded against.
     test_cases: Vec<ExternalTestCaseDto>,
+}
+
+/// Default `topic` for external problems that omit it.
+fn default_topic() -> String {
+    "general".to_string()
+}
+
+/// Default `difficulty` for external problems that omit it.
+fn default_difficulty() -> String {
+    "easy".to_string()
 }
 
 impl From<ExternalProblemDto> for CatalogProblem {
@@ -68,6 +91,8 @@ impl From<ExternalProblemDto> for CatalogProblem {
             title: dto.title,
             prompt: dto.prompt,
             starter_code: dto.starter_code,
+            topic: dto.topic,
+            difficulty: dto.difficulty,
             test_cases: dto
                 .test_cases
                 .into_iter()
@@ -75,7 +100,7 @@ impl From<ExternalProblemDto> for CatalogProblem {
                     id: case.id,
                     stdin: case.stdin,
                     expected_stdout: case.expected_stdout,
-                    hidden: false,
+                    hidden: case.hidden,
                 })
                 .collect(),
         }
@@ -155,6 +180,8 @@ fn hello_name() -> CatalogProblem {
         title: "Hello Name".to_string(),
         prompt: "Read a name from stdin and print `Hello, <name>!`.".to_string(),
         starter_code: "name = input()\nprint(f\"Hello, {name}!\")\n".to_string(),
+        topic: "warmup".to_string(),
+        difficulty: "easy".to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -172,7 +199,7 @@ fn hello_name() -> CatalogProblem {
                 id: "tc-3".to_string(),
                 stdin: "Grace Hopper\n".to_string(),
                 expected_stdout: "Hello, Grace Hopper!\n".to_string(),
-                hidden: true,
+                hidden: false,
             },
         ],
     }
@@ -184,6 +211,8 @@ fn sum_two() -> CatalogProblem {
         title: "Sum Two Integers".to_string(),
         prompt: "Read two space-separated integers from stdin and print their sum.".to_string(),
         starter_code: "a, b = map(int, input().split())\nprint(a + b)\n".to_string(),
+        topic: "math".to_string(),
+        difficulty: "easy".to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -201,7 +230,7 @@ fn sum_two() -> CatalogProblem {
                 id: "tc-3".to_string(),
                 stdin: "1000000 2000000\n".to_string(),
                 expected_stdout: "3000000\n".to_string(),
-                hidden: true,
+                hidden: false,
             },
         ],
     }
@@ -217,6 +246,8 @@ fn is_palindrome() -> CatalogProblem {
         starter_code: "text = input()\nclean = \"\".join(text.split()).lower()\n\
                        print(\"YES\" if clean == clean[::-1] else \"NO\")\n"
             .to_string(),
+        topic: "strings".to_string(),
+        difficulty: "medium".to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -283,6 +314,68 @@ mod tests {
     }
 
     #[test]
+    fn builtin_problems_all_carry_topic_and_difficulty() {
+        for problem in builtin_problems() {
+            assert!(!problem.topic.is_empty(), "topic for {}", problem.id);
+            assert!(
+                !problem.difficulty.is_empty(),
+                "difficulty for {}",
+                problem.id
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_problems_use_expected_topics_and_difficulties() {
+        let metadata: Vec<(String, String, String)> = builtin_problems()
+            .into_iter()
+            .map(|problem| (problem.id, problem.topic, problem.difficulty))
+            .collect();
+
+        assert_eq!(
+            metadata,
+            vec![
+                (
+                    "warmup-hello".to_string(),
+                    "warmup".to_string(),
+                    "easy".to_string()
+                ),
+                (
+                    "sum-two".to_string(),
+                    "math".to_string(),
+                    "easy".to_string()
+                ),
+                (
+                    "is-palindrome".to_string(),
+                    "strings".to_string(),
+                    "medium".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_last_palindrome_case_is_hidden() {
+        for problem in builtin_problems() {
+            let hidden: Vec<&TestCase> = problem
+                .test_cases
+                .iter()
+                .filter(|case| case.hidden)
+                .collect();
+            if problem.id == "is-palindrome" {
+                assert_eq!(hidden.len(), 1, "hidden case count");
+                assert_eq!(hidden[0].id, "tc-3");
+            } else {
+                assert!(
+                    hidden.is_empty(),
+                    "unexpected hidden case in {}",
+                    problem.id
+                );
+            }
+        }
+    }
+
+    #[test]
     fn loads_valid_external_problem_and_skips_malformed() {
         let dir = unique_temp_dir("valid");
         let problems_dir = dir.join("problems");
@@ -310,7 +403,36 @@ mod tests {
             .expect("external problem should be loaded");
         assert_eq!(external.title, "Echo");
         assert_eq!(external.test_cases.len(), 1);
+        assert_eq!(external.topic, "general");
+        assert_eq!(external.difficulty, "easy");
         assert_eq!(problems.len(), builtin_problems().len() + 1);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn external_problem_can_override_topic_and_difficulty() {
+        let dir = unique_temp_dir("metadata");
+        let problems_dir = dir.join("problems");
+        std::fs::write(
+            problems_dir.join("tagged.json"),
+            r#"{
+                "id": "external-tagged",
+                "title": "Tagged",
+                "prompt": "Print the line read from stdin.",
+                "starter_code": "print(input())\n",
+                "topic": "strings",
+                "difficulty": "hard",
+                "test_cases": [
+                    {"id": "tc-1", "stdin": "hi\n", "expected_stdout": "hi\n"}
+                ]
+            }"#,
+        )
+        .expect("write tagged problem");
+
+        let problem = find_problem_in(&dir, "external-tagged").expect("problem");
+        assert_eq!(problem.topic, "strings");
+        assert_eq!(problem.difficulty, "hard");
 
         std::fs::remove_dir_all(&dir).ok();
     }

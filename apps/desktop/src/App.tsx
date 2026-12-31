@@ -7,6 +7,8 @@ interface ProblemSummaryDto {
   title: string;
   prompt: string;
   starter_code: string;
+  topic: string;
+  difficulty: string;
   test_count: number;
   attempts: number;
   best_score_percent: number;
@@ -17,6 +19,9 @@ interface TestCaseResultDto {
   test_id: string;
   passed: boolean;
   status: string;
+  hidden: boolean;
+  stdin: string | null;
+  expected_stdout: string | null;
   actual_stdout: string;
   stderr: string;
   exit_code: number | null;
@@ -54,6 +59,9 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<SubmissionResponse | null>(null);
+  const [search, setSearch] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState<string | null>(null);
+  const [topicFilter, setTopicFilter] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +97,25 @@ export default function App() {
   const selected = problems.find((p) => p.id === selectedId) ?? null;
   const source = selected ? (drafts[selected.id] ?? selected.starter_code) : "";
 
+  const solvedCount = problems.filter((p) => p.completed).length;
+  const solvedPercent =
+    problems.length === 0 ? 0 : Math.round((solvedCount * 100) / problems.length);
+  const difficulties = Array.from(new Set(problems.map((p) => p.difficulty))).sort();
+  const topics = Array.from(new Set(problems.map((p) => p.topic))).sort();
+
+  const query = search.trim().toLowerCase();
+  const visibleProblems = problems.filter((problem) => {
+    const matchesSearch =
+      query === "" ||
+      problem.title.toLowerCase().includes(query) ||
+      problem.topic.toLowerCase().includes(query) ||
+      problem.difficulty.toLowerCase().includes(query);
+    const matchesDifficulty =
+      difficultyFilter === null || problem.difficulty === difficultyFilter;
+    const matchesTopic = topicFilter === null || problem.topic === topicFilter;
+    return matchesSearch && matchesDifficulty && matchesTopic;
+  });
+
   function selectProblem(problem: ProblemSummaryDto) {
     setSelectedId(problem.id);
     setOutcome(null);
@@ -98,6 +125,11 @@ export default function App() {
   function updateSource(value: string) {
     if (!selected) return;
     setDrafts((prev) => ({ ...prev, [selected.id]: value }));
+  }
+
+  function resetStarter() {
+    if (!selected) return;
+    updateSource(selected.starter_code);
   }
 
   async function handleRun() {
@@ -159,11 +191,79 @@ export default function App() {
           <span className="nf-subtitle">Local Python Lab</span>
         </div>
 
+        <div className="nf-progress-block">
+          <div className="nf-progress-head">
+            <span className="nf-solved">
+              {solvedCount} / {problems.length} solved
+            </span>
+            <span className="nf-progress-pct">{solvedPercent}%</span>
+          </div>
+          <div
+            className="nf-progress"
+            role="progressbar"
+            aria-valuenow={solvedPercent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="nf-progress-fill" style={{ width: `${solvedPercent}%` }} />
+          </div>
+        </div>
+
+        <div className="nf-filters">
+          <input
+            className="nf-search"
+            type="search"
+            value={search}
+            placeholder="Search problems"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <div className="nf-filter-group">
+            <span className="nf-filter-label">difficulty</span>
+            <div className="nf-pills">
+              <button
+                className={`nf-pill ${difficultyFilter === null ? "active" : ""}`}
+                onClick={() => setDifficultyFilter(null)}
+              >
+                all
+              </button>
+              {difficulties.map((difficulty) => (
+                <button
+                  key={difficulty}
+                  className={`nf-pill ${difficultyFilter === difficulty ? "active" : ""}`}
+                  onClick={() => setDifficultyFilter(difficulty)}
+                >
+                  {difficulty}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="nf-filter-group">
+            <span className="nf-filter-label">topic</span>
+            <div className="nf-pills">
+              <button
+                className={`nf-pill ${topicFilter === null ? "active" : ""}`}
+                onClick={() => setTopicFilter(null)}
+              >
+                all
+              </button>
+              {topics.map((topic) => (
+                <button
+                  key={topic}
+                  className={`nf-pill ${topicFilter === topic ? "active" : ""}`}
+                  onClick={() => setTopicFilter(topic)}
+                >
+                  {topic}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {loading ? (
           <p className="nf-muted">Loading catalog...</p>
         ) : (
           <ul className="nf-problem-list">
-            {problems.map((problem) => (
+            {visibleProblems.map((problem) => (
               <li key={problem.id}>
                 <button
                   className={`nf-problem-item ${
@@ -189,9 +289,18 @@ export default function App() {
                   <div className="nf-problem-meta">
                     {problem.test_count} tests · {problem.attempts} runs
                   </div>
+                  <div className="nf-tags">
+                    <span className="nf-tag">{problem.topic}</span>
+                    <span className={`nf-tag nf-tag-${problem.difficulty}`}>
+                      {problem.difficulty}
+                    </span>
+                  </div>
                 </button>
               </li>
             ))}
+            {visibleProblems.length === 0 && (
+              <li className="nf-muted nf-empty">No problems match these filters.</li>
+            )}
           </ul>
         )}
       </aside>
@@ -208,14 +317,24 @@ export default function App() {
                 <h2>{selected.title}</h2>
                 <p className="nf-prompt">{renderPrompt(selected.prompt)}</p>
               </div>
-              <button
-                className="nf-run"
-                onClick={() => void handleRun()}
-                disabled={running}
-                title="Run tests (Ctrl+Enter)"
-              >
-                {running ? "Running..." : `Run (${selected.test_count} tests)`}
-              </button>
+              <div className="nf-actions">
+                <button
+                  className="nf-reset"
+                  onClick={resetStarter}
+                  disabled={running || source === selected.starter_code}
+                  title="Restore this problem's starter code"
+                >
+                  Reset starter
+                </button>
+                <button
+                  className="nf-run"
+                  onClick={() => void handleRun()}
+                  disabled={running}
+                  title="Run tests (Ctrl+Enter)"
+                >
+                  {running ? "Running..." : `Run (${selected.test_count} tests)`}
+                </button>
+              </div>
             </header>
 
             <section className="nf-editor">
@@ -263,8 +382,27 @@ export default function App() {
                         {tc.status} · exit {tc.exit_code ?? "killed"} · {tc.duration_ms}ms
                       </span>
                     </div>
-                    <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
-                    {tc.stderr && <pre className="nf-stderr">{tc.stderr}</pre>}
+                    {tc.hidden ? (
+                      <span className="nf-hidden-badge">Hidden test case</span>
+                    ) : tc.passed ? (
+                      <pre>{tc.actual_stdout || "(empty stdout)"}</pre>
+                    ) : (
+                      <div className="nf-io-grid">
+                        <div className="nf-io">
+                          <div className="nf-io-label">stdin</div>
+                          <pre>{tc.stdin || "(empty)"}</pre>
+                        </div>
+                        <div className="nf-io">
+                          <div className="nf-io-label">expected</div>
+                          <pre>{tc.expected_stdout || "(empty)"}</pre>
+                        </div>
+                        <div className="nf-io">
+                          <div className="nf-io-label">actual</div>
+                          <pre>{tc.actual_stdout || "(empty)"}</pre>
+                        </div>
+                      </div>
+                    )}
+                    {!tc.hidden && tc.stderr && <pre className="nf-stderr">{tc.stderr}</pre>}
                   </div>
                 ))}
               </section>

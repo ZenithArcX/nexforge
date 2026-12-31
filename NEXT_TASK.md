@@ -1,5 +1,5 @@
 # Next Task
 
-- **ID:** NF-019
+- **ID:** NF-021
 - **Milestone:** M8 — Content, Packaging & Distribution
-- **Title:** TBD (Install `.deb` locally, shrink binary with `strip`/LTO, add icons & problem packs, or push to GitHub)
+- **Title:** Release Packaging Polish (install the built `.deb` locally and verify the packaged app, shrink the binary via `strip`/LTO, add app icons)
