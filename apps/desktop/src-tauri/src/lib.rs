@@ -142,6 +142,29 @@ pub struct SubmissionSummaryDto {
     pub score_percent: u8,
 }
 
+/// Serialized environment diagnostics returned by `get_diagnostics`.
+#[derive(Debug, Clone, Serialize)]
+pub struct DiagnosticsDto {
+    /// Interpreter used for submissions (absolute path when resolvable).
+    pub python_binary: String,
+    /// Version string reported by `python3 --version`, or an error message.
+    pub python_version: String,
+    /// Whether the interpreter probe succeeded.
+    pub python_healthy: bool,
+    /// Total number of problems loaded from built-in and external sources.
+    pub catalog_count: usize,
+    /// Directory scanned for external problem JSON files.
+    pub external_problems_dir: String,
+    /// Whether the external problems directory exists.
+    pub external_problems_dir_exists: bool,
+    /// Path to the SQLite progress database.
+    pub storage_path: String,
+    /// Whether the SQLite database file exists.
+    pub storage_exists: bool,
+    /// Size of the SQLite database file in bytes (`0` when absent).
+    pub storage_size_bytes: u64,
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -160,7 +183,8 @@ pub fn run() {
             list_problems,
             run_catalog_submission,
             run_custom_stdin,
-            list_submissions
+            list_submissions,
+            get_diagnostics
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -323,6 +347,76 @@ fn list_submissions(
             score_percent: record.score_percent,
         })
         .collect())
+}
+
+/// Reports local environment health for the diagnostics screen.
+#[tauri::command]
+fn get_diagnostics() -> Result<DiagnosticsDto, String> {
+    let paths = AppPaths::detect()?;
+    let python_binary = resolve_python_binary();
+    let (python_version, python_healthy) = probe_python(&python_binary);
+    let external_problems_dir = paths.data_dir.join("problems");
+    let storage_path = paths.data_dir.join("nexforge.db");
+    let storage_metadata = std::fs::metadata(&storage_path).ok();
+
+    Ok(DiagnosticsDto {
+        python_binary,
+        python_version,
+        python_healthy,
+        catalog_count: catalog::all_problems(&paths.data_dir).len(),
+        external_problems_dir: external_problems_dir.display().to_string(),
+        external_problems_dir_exists: external_problems_dir.is_dir(),
+        storage_path: storage_path.display().to_string(),
+        storage_exists: storage_metadata.is_some(),
+        storage_size_bytes: storage_metadata.map_or(0, |metadata| metadata.len()),
+    })
+}
+
+/// Resolves the `python3` interpreter, preferring an absolute `PATH` entry.
+fn resolve_python_binary() -> String {
+    const NAME: &str = "python3";
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let candidate = dir.join(NAME);
+            if is_executable_file(&candidate) {
+                return candidate.display().to_string();
+            }
+        }
+    }
+    NAME.to_string()
+}
+
+/// Returns true when `path` is a regular file that can be executed.
+fn is_executable_file(path: &std::path::Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Runs `python3 --version`, returning the reported version and health flag.
+fn probe_python(binary: &str) -> (String, bool) {
+    match std::process::Command::new(binary).arg("--version").output() {
+        Ok(output) => {
+            let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let version = if stdout.is_empty() { stderr } else { stdout };
+            let healthy = output.status.success() && !version.is_empty();
+            (version, healthy)
+        }
+        Err(error) => (format!("unavailable: {error}"), false),
+    }
 }
 
 /// Opens the SQLite progress store, creating the data directory if needed.

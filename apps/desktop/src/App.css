@@ -45,6 +45,10 @@
   --nf-rail-width: 220px;
   --nf-rail-collapsed: 56px;
 
+  /* Editor (overridden at runtime by Settings) */
+  --editor-font-size: 14px;
+  --editor-tab-size: 4;
+
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   background: var(--nf-bg);
   color: var(--nf-text);
@@ -1327,7 +1331,7 @@ kbd {
   background: #0d1117;
   border-right: 1px solid #21262d;
   color: #6e7681;
-  font-size: 0.9rem;
+  font-size: var(--editor-font-size);
   line-height: 1.5;
   text-align: right;
   user-select: none;
@@ -1354,9 +1358,9 @@ kbd {
   padding: 10px;
   overflow: hidden;
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: var(--editor-font-size);
   line-height: 1.5;
-  tab-size: 4;
+  tab-size: var(--editor-tab-size);
   white-space: pre;
   pointer-events: none;
 }
@@ -1375,9 +1379,9 @@ kbd {
   padding: 10px;
   overflow: auto;
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: var(--editor-font-size);
   line-height: 1.5;
-  tab-size: 4;
+  tab-size: var(--editor-tab-size);
   white-space: pre;
   resize: none;
 }
@@ -1728,4 +1732,110 @@ kbd {
 
 [data-theme="light"] .tok-number {
   color: #0550ae;
+}
+
+/* ---- Settings & System Diagnostics ---- */
+.nf-settings,
+.nf-diagnostics {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--nf-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nf-space-4);
+  max-width: 860px;
+}
+
+.nf-settings-head,
+.nf-diag-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nf-space-4);
+  flex-wrap: wrap;
+}
+
+.nf-settings-head h1,
+.nf-diag-head h1 {
+  margin: 0 0 4px;
+  font-size: 1.3rem;
+}
+
+.nf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nf-field-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nf-text-dim);
+}
+
+.nf-input {
+  width: 100%;
+  background: var(--nf-bg-inset);
+  border: 1px solid var(--nf-border);
+  border-radius: var(--nf-radius);
+  color: var(--nf-text);
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 0.84rem;
+}
+
+.nf-input:focus {
+  outline: none;
+  border-color: var(--nf-accent);
+}
+
+.nf-range {
+  width: 100%;
+  accent-color: var(--nf-accent-green);
+}
+
+.nf-diag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--nf-space-3);
+}
+
+.nf-diag-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nf-diag-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nf-diag-row dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nf-text-dim);
+}
+
+.nf-diag-row dd {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--nf-text);
+  overflow-wrap: anywhere;
+}
+
+.nf-mono {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="light"] .nf-input {
+  background: var(--nf-bg-elevated);
+  border-color: var(--nf-border);
+  color: var(--nf-text);
 }

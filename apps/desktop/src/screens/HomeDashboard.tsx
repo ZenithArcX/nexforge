@@ -2,9 +2,10 @@ import type { ProblemSummaryDto, ScreenId } from "../types";
 
 interface HomeDashboardProps {
   problems: ProblemSummaryDto[];
-  loading: boolean;
   error: string | null;
   lastProblemId: string | null;
+  pythonHealthy: boolean | null;
+  aiEndpoint: string;
   onContinue: () => void;
   onOpenScreen: (id: ScreenId) => void;
 }
@@ -12,9 +13,10 @@ interface HomeDashboardProps {
 /** P0 overview: continue coding, solved progress, quick actions, health. */
 export default function HomeDashboard({
   problems,
-  loading,
   error,
   lastProblemId,
+  pythonHealthy,
+  aiEndpoint,
   onContinue,
   onOpenScreen,
 }: HomeDashboardProps) {
@@ -23,9 +25,6 @@ export default function HomeDashboard({
   const percent = total === 0 ? 0 : Math.round((solved * 100) / total);
   const lastProblem =
     problems.find((problem) => problem.id === lastProblemId) ?? problems[0] ?? null;
-  // The catalog is served by the local engine, so a clean load implies the
-  // Python runtime path is wired up. A dedicated probe lands with diagnostics.
-  const runtimeHealthy = !loading && error === null && total > 0;
 
   return (
     <div className="nf-home">
@@ -80,11 +79,19 @@ export default function HomeDashboard({
         <section className="nf-card">
           <h2 className="nf-card-title">Python runtime</h2>
           <p className="nf-health">
-            <span className={`nf-status-dot ${runtimeHealthy ? "ok" : "warn"}`} />
-            {loading ? "Checking..." : runtimeHealthy ? "Healthy" : "Unknown"}
+            <span
+              className={`nf-status-dot ${
+                pythonHealthy === null ? "" : pythonHealthy ? "ok" : "warn"
+              }`}
+            />
+            {pythonHealthy === null
+              ? "Checking..."
+              : pythonHealthy
+                ? "Healthy"
+                : "Unavailable"}
           </p>
           <p className="nf-muted nf-home-note">
-            Derived from the local problem catalog load.
+            Probed with `python3 --version` in System Diagnostics.
           </p>
         </section>
 
@@ -94,9 +101,7 @@ export default function HomeDashboard({
             <span className="nf-status-dot" />
             Not configured
           </p>
-          <p className="nf-muted nf-home-note">
-            Ollama / OpenAI-compatible adapters land in a later milestone.
-          </p>
+          <p className="nf-muted nf-home-note">Endpoint: {aiEndpoint}</p>
         </section>
       </div>
 

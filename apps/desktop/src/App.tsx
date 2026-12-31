@@ -1,11 +1,20 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import CommandPalette from "./components/CommandPalette";
 import HomeDashboard from "./screens/HomeDashboard";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
-import type { ProblemSummaryDto, ScreenDefinition, ScreenId } from "./types";
+import Settings from "./screens/Settings";
+import SystemDiagnostics from "./screens/SystemDiagnostics";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings";
+import type {
+  DiagnosticsDto,
+  ProblemSummaryDto,
+  ScreenDefinition,
+  ScreenId,
+  StudioSettings,
+} from "./types";
 
 const SCREENS: ScreenDefinition[] = [
   { id: "home", label: "Home", group: "main", icon: "🏠" },
@@ -24,7 +33,7 @@ const SCREENS: ScreenDefinition[] = [
   { id: "diagnostics", label: "System Diagnostics", group: "personal", icon: "🩺" },
 ];
 
-type PlaceholderId = Exclude<ScreenId, "home" | "practice">;
+type PlaceholderId = Exclude<ScreenId, "home" | "practice" | "settings" | "diagnostics">;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
   academy: {
@@ -87,28 +96,9 @@ const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> 
     summary: "Your local identity and learning summary.",
     items: ["Display name and avatar", "Solved / attempted totals", "Export progress as JSON"],
   },
-  settings: {
-    summary: "Studio preferences stored on this machine.",
-    items: ["Theme and density", "Execution limits", "Editor behaviour"],
-  },
-  diagnostics: {
-    summary: "Health checks for the local runtime and storage.",
-    items: ["Python interpreter detection", "SQLite integrity check", "Log bundle export"],
-  },
 };
 
-type Theme = "dark" | "light";
-
-const THEME_STORAGE_KEY = "nexforge_theme_v1";
 const LAST_PROBLEM_STORAGE_KEY = "nexforge_last_problem_v1";
-
-function loadTheme(): Theme {
-  try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
-  } catch {
-    return "dark";
-  }
-}
 
 function loadLastProblem(): string | null {
   try {
@@ -121,8 +111,11 @@ function loadLastProblem(): string | null {
 export default function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>("home");
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [settings, setSettings] = useState<StudioSettings>(loadSettings);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsDto | null>(null);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(true);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [problems, setProblems] = useState<ProblemSummaryDto[]>([]);
   const [problemsLoading, setProblemsLoading] = useState(true);
   const [problemsError, setProblemsError] = useState<string | null>(null);
@@ -154,13 +147,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Theme still applies for this session.
-    }
-  }, [theme]);
+    document.documentElement.dataset.theme = settings.theme;
+    document.documentElement.style.setProperty(
+      "--editor-font-size",
+      `${settings.editorFontSize}px`,
+    );
+    document.documentElement.style.setProperty("--editor-tab-size", String(settings.tabSize));
+    saveSettings(settings);
+  }, [settings]);
+
+  const refreshDiagnostics = useCallback(() => {
+    setDiagnosticsLoading(true);
+    setDiagnosticsError(null);
+    invoke<DiagnosticsDto>("get_diagnostics")
+      .then((dto) => setDiagnostics(dto))
+      .catch((err) => {
+        setDiagnosticsError(typeof err === "string" ? err : String(err));
+      })
+      .finally(() => setDiagnosticsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    refreshDiagnostics();
+  }, [refreshDiagnostics]);
 
   useEffect(() => {
     if (!practiceProblemId) return;
@@ -191,7 +200,7 @@ export default function App() {
     SCREENS.find((screen) => screen.id === activeScreen) ?? SCREENS[0];
   const activeProblem =
     problems.find((problem) => problem.id === practiceProblemId) ?? null;
-  const runtimeHealthy = !problemsLoading && problemsError === null && problems.length > 0;
+  const pythonHealthy = diagnostics ? diagnostics.python_healthy : null;
 
   function openPractice(problemId?: string) {
     if (problemId) {
@@ -238,10 +247,15 @@ export default function App() {
         <div className="nf-topbar-right">
           <button
             className="nf-topbar-btn"
-            onClick={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
+            onClick={() =>
+              setSettings((current) => ({
+                ...current,
+                theme: current.theme === "dark" ? "light" : "dark",
+              }))
+            }
             title="Toggle theme"
           >
-            {theme === "dark" ? "☾ Dark" : "☀ Light"}
+            {settings.theme === "dark" ? "☾ Dark" : "☀ Light"}
           </button>
           <button
             className="nf-topbar-btn nf-kbd-btn"
@@ -282,9 +296,14 @@ export default function App() {
 
           <div className="nf-rail-footer">
             <span className="nf-status-pill" title="Python runtime">
-              <span className={`nf-status-dot ${runtimeHealthy ? "ok" : "warn"}`} />
+              <span
+                className={`nf-status-dot ${
+                  pythonHealthy === null ? "" : pythonHealthy ? "ok" : "warn"
+                }`}
+              />
               <span className="nf-status-text">
-                Python Runtime · {runtimeHealthy ? "Healthy" : "Unknown"}
+                Python Runtime ·{" "}
+                {pythonHealthy === null ? "Checking" : pythonHealthy ? "Healthy" : "Unavailable"}
               </span>
             </span>
             <span className="nf-status-pill" title="AI connection">
@@ -298,9 +317,10 @@ export default function App() {
           {activeScreen === "home" && (
             <HomeDashboard
               problems={problems}
-              loading={problemsLoading}
               error={problemsError}
               lastProblemId={practiceProblemId}
+              pythonHealthy={pythonHealthy}
+              aiEndpoint={settings.aiEndpoint}
               onContinue={() => openPractice(practiceProblemId ?? undefined)}
               onOpenScreen={setActiveScreen}
             />
@@ -317,7 +337,28 @@ export default function App() {
             />
           )}
 
-          {activeScreen !== "home" && activeScreen !== "practice" && (
+          {activeScreen === "settings" && (
+            <Settings
+              settings={settings}
+              onChange={(patch) => setSettings((current) => ({ ...current, ...patch }))}
+              onReset={() => setSettings({ ...DEFAULT_SETTINGS })}
+            />
+          )}
+
+          {activeScreen === "diagnostics" && (
+            <SystemDiagnostics
+              diagnostics={diagnostics}
+              loading={diagnosticsLoading}
+              error={diagnosticsError}
+              onRefresh={refreshDiagnostics}
+              aiEndpoint={settings.aiEndpoint}
+            />
+          )}
+
+          {activeScreen !== "home" &&
+            activeScreen !== "practice" &&
+            activeScreen !== "settings" &&
+            activeScreen !== "diagnostics" && (
             <PlaceholderScreen
               title={activeDefinition.label}
               summary={PLACEHOLDERS[activeScreen].summary}
@@ -336,7 +377,10 @@ export default function App() {
         onSelectScreen={setActiveScreen}
         onSelectProblem={(id) => openPractice(id)}
         onToggleTheme={() =>
-          setTheme((current) => (current === "dark" ? "light" : "dark"))
+          setSettings((current) => ({
+            ...current,
+            theme: current.theme === "dark" ? "light" : "dark",
+          }))
         }
       />
     </div>

@@ -72,3 +72,25 @@ export interface ScreenDefinition {
   group: "main" | "personal";
   icon: string;
 }
+
+/** Serialized environment diagnostics returned by `get_diagnostics`. */
+export interface DiagnosticsDto {
+  python_binary: string;
+  python_version: string;
+  python_healthy: boolean;
+  catalog_count: number;
+  external_problems_dir: string;
+  external_problems_dir_exists: boolean;
+  storage_path: string;
+  storage_exists: boolean;
+  storage_size_bytes: number;
+}
+
+/** Persisted studio preferences stored under `nexforge_settings_v1`. */
+export interface StudioSettings {
+  theme: "dark" | "light";
+  editorFontSize: number;
+  tabSize: 2 | 4;
+  aiEndpoint: string;
+  aiModel: string;
+}
