@@ -431,7 +431,7 @@ async fn import_epub_to_academy(epub_path: String) -> Result<String, String> {
         let output = std::process::Command::new("python3")
             .arg(&script)
             .arg(&book)
-            .arg("25")
+            .arg("500")
             .output()
             .map_err(|error| {
                 format!("failed to start the EPUB importer (python3 is required): {error}")

@@ -80,7 +80,7 @@ def local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def unpack_epub(epub_path: Path, out_dir: Path, max_chapters: int = 25) -> int:
+def unpack_epub(epub_path: Path, out_dir: Path, max_chapters: int = 500) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     book_slug = slugify(epub_path.stem)
     written = 0
@@ -170,7 +170,7 @@ if __name__ == "__main__":
         print("Usage: python3 scripts/epub_to_academy.py <path/to/book.epub> [max_chapters]")
         sys.exit(1)
     src = Path(sys.argv[1]).expanduser()
-    limit = int(sys.argv[2]) if len(sys.argv) > 2 else 25
+    limit = int(sys.argv[2]) if len(sys.argv) > 2 else 500
     dest = Path.home() / ".local/share/nexforge/academy"
     count = unpack_epub(src, dest, max_chapters=limit)
     print(f"Unpacked {count} chapters from {src.name} -> {dest}")
