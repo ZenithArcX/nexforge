@@ -11,6 +11,7 @@ import MncAssessments from "./screens/MncAssessments";
 import Observatory from "./screens/Observatory";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
+import RevisionCentre from "./screens/RevisionCentre";
 import Settings from "./screens/Settings";
 import SystemDiagnostics from "./screens/SystemDiagnostics";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings";
@@ -50,6 +51,7 @@ type PlaceholderId = Exclude<
   | "practice"
   | "mentor"
   | "observatory"
+  | "revision"
   | "settings"
   | "diagnostics"
 >;
@@ -74,10 +76,6 @@ const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> 
       "Project-scoped run configurations",
       "Export to a local folder",
     ],
-  },
-  revision: {
-    summary: "Spaced-repetition queue built from your past mistakes.",
-    items: ["Review queue", "Flashcards from failed cases", "Scheduling controls"],
   },
   profile: {
     summary: "Your local identity and learning summary.",
@@ -334,6 +332,8 @@ export default function App() {
 
           {activeScreen === "observatory" && <Observatory />}
 
+          {activeScreen === "revision" && <RevisionCentre />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -371,6 +371,7 @@ export default function App() {
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
             activeScreen !== "observatory" &&
+            activeScreen !== "revision" &&
             activeScreen !== "settings" &&
             activeScreen !== "diagnostics" && (
             <PlaceholderScreen
