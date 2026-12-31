@@ -185,7 +185,8 @@ pub fn run() {
             run_custom_stdin,
             list_submissions,
             get_diagnostics,
-            ask_ai_mentor
+            ask_ai_mentor,
+            list_external_academy_chapters
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -348,6 +349,59 @@ fn list_submissions(
             score_percent: record.score_percent,
         })
         .collect())
+}
+
+/// Lists external Academy chapter packs as raw JSON strings.
+///
+/// Reads `$HOME/.local/share/nexforge/academy/*.json` in filename order and
+/// returns each file's text verbatim; the UI owns the schema and skips bad
+/// files. A missing directory yields an empty list rather than an error, and
+/// files that are not valid UTF-8 are reported on stderr and skipped.
+#[tauri::command]
+fn list_external_academy_chapters() -> Result<Vec<String>, String> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Err("HOME environment variable is not set".to_string());
+    };
+    let academy_dir = std::path::Path::new(&home)
+        .join(".local")
+        .join("share")
+        .join("nexforge")
+        .join("academy");
+
+    let entries = match std::fs::read_dir(&academy_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                return Ok(Vec::new());
+            }
+            return Err(format!(
+                "failed to read academy directory {}: {error}",
+                academy_dir.display()
+            ));
+        }
+    };
+
+    let mut files: Vec<std::path::PathBuf> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        })
+        .collect();
+    files.sort();
+
+    let mut chapters = Vec::with_capacity(files.len());
+    for file in files {
+        match std::fs::read_to_string(&file) {
+            Ok(text) => chapters.push(text),
+            Err(error) => eprintln!("warning: skipping academy file {}: {error}", file.display()),
+        }
+    }
+
+    Ok(chapters)
 }
 
 /// Asks the configured AI provider for a single mentor reply.
