@@ -320,7 +320,9 @@ export default function App() {
             />
           )}
 
-          {activeScreen === "academy" && <Academy />}
+          {activeScreen === "academy" && (
+            <Academy settings={settings} onOpenSettings={() => setActiveScreen("settings")} />
+          )}
 
           {activeScreen === "mentor" && (
             <AiMentor settings={settings} onOpenSettings={() => setActiveScreen("settings")} />

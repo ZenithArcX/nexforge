@@ -2350,3 +2350,94 @@ kbd {
   background: var(--nf-bg-elevated);
   color: var(--nf-text-muted);
 }
+
+/* ---- Academy "Ask AI" chapter drawer ---- */
+.nf-academy-ai {
+  flex: 0 0 340px;
+  width: 340px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--nf-space-3);
+  background: var(--nf-bg-sunken);
+  border-left: 1px solid var(--nf-border-muted);
+  overflow: hidden;
+}
+
+.nf-academy-ai-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nf-academy-ai-title {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--nf-text-dim);
+}
+
+.nf-academy-context-badge {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.66rem;
+  padding: 1px 8px;
+  border-radius: var(--nf-radius-pill);
+  background: var(--nf-bg-elevated);
+  border: 1px solid var(--nf-border-muted);
+  color: var(--nf-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nf-academy-quick {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nf-academy-ai-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.nf-academy-ai-body .nf-msg {
+  max-width: none;
+  padding: 8px 10px;
+}
+
+.nf-academy-ai-actions {
+  margin-top: 6px;
+}
+
+.nf-academy-ai-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nf-border-muted);
+}
+
+[data-theme="light"] .nf-academy-ai {
+  background: var(--nf-bg-sunken);
+  border-color: var(--nf-border-muted);
+}
+
+[data-theme="light"] .nf-academy-context-badge {
+  background: var(--nf-bg-elevated);
+  border-color: var(--nf-border-muted);
+  color: var(--nf-text-muted);
+}

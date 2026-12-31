@@ -9,7 +9,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { ACADEMY_CHAPTERS } from "../academyData";
 import type { AcademyChapter, DeepChapter, SimpleChapter } from "../academyData";
-import type { TestCaseResultDto } from "../types";
+import type { StudioSettings, TestCaseResultDto } from "../types";
 
 type TokenKind = "plain" | "comment" | "string" | "keyword" | "builtin" | "number";
 
@@ -321,8 +321,128 @@ function persistDone(done: Record<string, boolean>) {
 
 type ReaderMode = "simple" | "deep" | "glossary";
 
+interface AcademyProps {
+  settings: StudioSettings;
+  onOpenSettings: () => void;
+}
+
+type AskRole = "user" | "assistant";
+
+interface AskMessage {
+  id: string;
+  role: AskRole;
+  content: string;
+}
+
+interface ChapterChat {
+  messages: AskMessage[];
+  error: string | null;
+}
+
+const EMPTY_CHAT: ChapterChat = { messages: [], error: null };
+
+/** Cap on attached chapter text so it fits a small local Ollama context window. */
+const ASK_CONTEXT_LIMIT = 3000;
+
+const ASK_PERSONA = [
+  "You are the NexForge Academy tutor: a pragmatic, slightly sarcastic senior systems engineer.",
+  "Keep paragraphs short. Lead with a concrete analogy, then the CPython internals and complexity behind it.",
+  "Whenever it helps, include exactly one runnable Python example in a fenced ```python block that prints its own output.",
+  "Stay anchored to the chapter the reader is on. If you are unsure, say so instead of inventing API details.",
+].join(" ");
+
+const ASK_QUICK_ACTIONS: { label: string; prompt: string }[] = [
+  {
+    label: "Explain simply",
+    prompt: "Explain this chapter's core idea for someone new to Python, in under 150 words.",
+  },
+  {
+    label: "Senior deep dive",
+    prompt:
+      "Give the senior-engineer deep dive: CPython internals, memory layout, and the complexity trade-offs that actually bite.",
+  },
+  {
+    label: "Real-world example",
+    prompt:
+      "Show one realistic, runnable Python example where this chapter's idea matters in production, and explain the output.",
+  },
+  {
+    label: "Quiz me (3 Qs)",
+    prompt:
+      "Quiz me with 3 short questions on this chapter. Do not reveal the answers until I reply.",
+  },
+];
+
+/** Flattens the chapter into the context block sent with every question. */
+function buildChapterContext(chapter: AcademyChapter): string {
+  const parts = [
+    chapter.title,
+    chapter.simple.intro,
+    chapter.simple.analogy,
+    chapter.simple.pitfall,
+    chapter.deep.intro,
+    ...chapter.deep.sections.flatMap((section) => [section.heading, ...section.paragraphs]),
+  ];
+  return parts.join("\n\n").slice(0, ASK_CONTEXT_LIMIT);
+}
+
+const ASK_FENCE_PATTERN = /```([A-Za-z0-9_+-]*)\n([\s\S]*?)```/g;
+
+/** Renders a chat reply, turning fenced blocks into copyable code cards. */
+function renderAskContent(
+  content: string,
+  messageId: string,
+  copiedId: string | null,
+  onCopy: (id: string, code: string) => void,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  let block = 0;
+  ASK_FENCE_PATTERN.lastIndex = 0;
+
+  let match = ASK_FENCE_PATTERN.exec(content);
+  while (match !== null) {
+    if (match.index > cursor) {
+      nodes.push(
+        <p key={`${messageId}-text-${block}`} className="nf-msg-text">
+          {content.slice(cursor, match.index).trim()}
+        </p>,
+      );
+    }
+    const blockId = `${messageId}-code-${block}`;
+    const code = match[2].replace(/\s+$/, "");
+    nodes.push(
+      <div key={blockId} className="nf-code">
+        <div className="nf-code-head">
+          <span className="nf-code-lang">{match[1] || "text"}</span>
+          <button className="nf-code-copy" onClick={() => onCopy(blockId, code)}>
+            {copiedId === blockId ? "Copied ✓" : "Copy"}
+          </button>
+        </div>
+        <pre>{code}</pre>
+      </div>,
+    );
+    cursor = ASK_FENCE_PATTERN.lastIndex;
+    block += 1;
+    match = ASK_FENCE_PATTERN.exec(content);
+  }
+
+  if (cursor < content.length) {
+    const tail = content.slice(cursor).trim();
+    if (tail !== "") {
+      nodes.push(
+        <p key={`${messageId}-text-tail`} className="nf-msg-text">
+          {tail}
+        </p>,
+      );
+    }
+  }
+
+  return nodes;
+}
+
 /** Dual-depth textbook reader with a runnable example per chapter. */
-export default function Academy() {
+export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const [selectedId, setSelectedId] = useState(ACADEMY_CHAPTERS[0].id);
   const [mode, setMode] = useState<ReaderMode>("simple");
   const [done, setDone] = useState<Record<string, boolean>>(loadDone);
@@ -334,8 +454,14 @@ export default function Academy() {
   const [externalChapters, setExternalChapters] = useState<AcademyChapter[]>([]);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
+  const [chats, setChats] = useState<Record<string, ChapterChat>>({});
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const askCounterRef = useRef(0);
+  const askEndRef = useRef<HTMLDivElement | null>(null);
 
   const chapters = useMemo(
     () => [...ACADEMY_CHAPTERS, ...externalChapters],
@@ -346,6 +472,10 @@ export default function Academy() {
   const example = mode === "deep" ? chapter.deep : chapter.simple;
   const highlighted = useMemo(() => highlightPython(snippet), [snippet]);
   const completedCount = chapters.filter((entry) => done[entry.id]).length;
+  const chapterContext = useMemo(() => buildChapterContext(chapter), [chapter]);
+  const chat = chats[chapter.id] ?? EMPTY_CHAT;
+  const asking = askingId === chapter.id;
+  const aiConfigured = settings.aiEndpoint.trim() !== "" && settings.aiModel.trim() !== "";
 
   const loadExternal = useCallback(async (announce: boolean) => {
     setImportLoading(true);
@@ -396,6 +526,82 @@ export default function Academy() {
     setResult(null);
     setRunError(null);
   }, [chapter.id, mode]);
+
+  useEffect(() => {
+    if (!askOpen) return;
+    askEndRef.current?.scrollIntoView({ block: "end" });
+  }, [askOpen, chat.messages.length, asking, chapter.id]);
+
+  function patchChat(chapterId: string, update: (current: ChapterChat) => ChapterChat) {
+    setChats((prev) => ({ ...prev, [chapterId]: update(prev[chapterId] ?? EMPTY_CHAT) }));
+  }
+
+  function nextAskId(role: AskRole) {
+    askCounterRef.current += 1;
+    return `ask-${role}-${askCounterRef.current}`;
+  }
+
+  async function askAi(question: string) {
+    const prompt = question.trim();
+    if (prompt === "" || askingId !== null) return;
+
+    const chapterId = chapter.id;
+    setAskOpen(true);
+
+    if (!aiConfigured) {
+      patchChat(chapterId, (current) => ({
+        ...current,
+        error: "Set an endpoint and model in Settings before asking the mentor.",
+      }));
+      return;
+    }
+
+    setAskingId(chapterId);
+    patchChat(chapterId, (current) => ({
+      messages: [...current.messages, { id: nextAskId("user"), role: "user", content: prompt }],
+      error: null,
+    }));
+
+    try {
+      const reply = await invoke<string>("ask_ai_mentor", {
+        provider: settings.aiProvider,
+        endpoint: settings.aiEndpoint,
+        model: settings.aiModel,
+        apiKey: settings.aiApiKey,
+        systemPrompt: ASK_PERSONA,
+        userPrompt: `Chapter: ${chapter.title}\n\nChapter context:\n${chapterContext}\n\nQuestion: ${prompt}`,
+      });
+      patchChat(chapterId, (current) => ({
+        messages: [
+          ...current.messages,
+          { id: nextAskId("assistant"), role: "assistant", content: reply },
+        ],
+        error: null,
+      }));
+    } catch (err) {
+      patchChat(chapterId, (current) => ({
+        ...current,
+        error: typeof err === "string" ? err : String(err),
+      }));
+    } finally {
+      setAskingId((current) => (current === chapterId ? null : current));
+    }
+  }
+
+  async function copyAskCode(id: string, code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === id ? null : current));
+      }, 1400);
+    } catch {
+      patchChat(chapter.id, (current) => ({
+        ...current,
+        error: "Clipboard access is unavailable in this window.",
+      }));
+    }
+  }
 
   function go(delta: number) {
     const next = chapters[index + delta];
@@ -528,6 +734,15 @@ export default function Academy() {
           >
             Glossary
           </button>
+          <span className="nf-subtoolbar-spacer" />
+          <button
+            className={`nf-topbar-btn ${askOpen ? "active" : ""}`}
+            onClick={() => setAskOpen((open) => !open)}
+            aria-expanded={askOpen}
+            title="Ask the AI mentor about this chapter"
+          >
+            Ask AI
+          </button>
         </div>
 
         {mode === "simple" && (
@@ -659,6 +874,89 @@ export default function Academy() {
           </button>
         </footer>
       </section>
+
+      {askOpen && (
+        <aside className="nf-academy-ai" aria-label="Ask AI about this chapter">
+          <div className="nf-academy-ai-head">
+            <span className="nf-academy-ai-title">Ask AI</span>
+            <span className="nf-academy-context-badge" title={chapter.title}>
+              {chapter.title} · {chapterContext.length} chars
+            </span>
+            <button
+              className="nf-topbar-btn"
+              onClick={() => setAskOpen(false)}
+              aria-label="Close Ask AI drawer"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="nf-academy-quick">
+            {ASK_QUICK_ACTIONS.map((action) => (
+              <button
+                key={action.label}
+                className="nf-chip"
+                onClick={() => void askAi(action.prompt)}
+                disabled={asking}
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="nf-academy-ai-body">
+            {chat.messages.length === 0 && !chat.error && (
+              <p className="nf-msg-text nf-muted">
+                Ask about <strong>{chapter.title}</strong>. The chapter text is attached
+                automatically, so you never have to paste it.
+              </p>
+            )}
+
+            {chat.messages.map((message) => (
+              <article key={message.id} className={`nf-msg ${message.role}`}>
+                <div className="nf-msg-role">
+                  {message.role === "user" ? "You" : "Mentor"}
+                </div>
+                {renderAskContent(message.content, message.id, copiedId, (id, code) => {
+                  void copyAskCode(id, code);
+                })}
+              </article>
+            ))}
+
+            {asking && <p className="nf-muted nf-mentor-thinking">Thinking…</p>}
+
+            {chat.error && (
+              <div className="nf-error">
+                <strong>Error:</strong> {chat.error}
+                {!aiConfigured && (
+                  <div className="nf-academy-ai-actions">
+                    <button className="nf-topbar-btn" onClick={onOpenSettings}>
+                      Open Settings
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div ref={askEndRef} />
+          </div>
+
+          <div className="nf-academy-ai-foot">
+            <button
+              className="nf-topbar-btn"
+              onClick={() => patchChat(chapter.id, () => EMPTY_CHAT)}
+              disabled={asking || (chat.messages.length === 0 && !chat.error)}
+            >
+              Clear chat
+            </button>
+            <span className="nf-muted nf-home-note">
+              {aiConfigured
+                ? `${settings.aiProvider === "ollama" ? "Ollama" : "API"} · ${settings.aiModel}`
+                : "AI not configured"}
+            </span>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
