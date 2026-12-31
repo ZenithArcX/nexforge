@@ -471,9 +471,9 @@ async fn ask_ai_mentor(
             })
         });
 
-        // The bridge caps its own request at 30s; this outer guard covers a hung
-        // interpreter or a DNS lookup that never returns.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+        // The bridge caps its own request at 120s; this outer guard only covers a
+        // hung interpreter or a DNS lookup that never returns.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(150);
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
@@ -481,7 +481,7 @@ async fn ask_ai_mentor(
                     if std::time::Instant::now() >= deadline {
                         let _ = child.kill();
                         let _ = child.wait();
-                        return Err("the AI request timed out after 40 seconds".to_string());
+                        return Err("the AI request timed out after 150 seconds".to_string());
                     }
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }

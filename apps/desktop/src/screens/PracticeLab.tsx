@@ -229,6 +229,22 @@ function applyAutoEdit(source: string, start: number, end: number, key: string):
   };
 }
 
+/** Deletes both halves of an empty delimiter pair so `()` collapses in one stroke. */
+function applyPairDelete(source: string, caret: number): TextEdit | null {
+  if (caret <= 0 || caret >= source.length) return null;
+
+  const opener = source.charAt(caret - 1);
+  const paired: string | undefined = PAIR_OPENERS[opener];
+  const expected = paired ?? (QUOTE_CHARS.has(opener) ? opener : null);
+  if (expected === null || source.charAt(caret) !== expected) return null;
+
+  return {
+    next: `${source.slice(0, caret - 1)}${source.slice(caret + 1)}`,
+    start: caret - 1,
+    end: caret - 1,
+  };
+}
+
 /** Backspace over a 4-space-aligned indent chunk instead of a single space. */
 function applyDedentBackspace(source: string, caret: number): TextEdit | null {
   const lineStart = source.lastIndexOf("\n", caret - 1) + 1;
@@ -636,7 +652,8 @@ export default function PracticeLab({
     if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       const target = e.currentTarget;
       if (target.selectionStart === target.selectionEnd) {
-        const edit = applyDedentBackspace(source, target.selectionStart);
+        const caret = target.selectionStart;
+        const edit = applyPairDelete(source, caret) ?? applyDedentBackspace(source, caret);
         if (edit) {
           e.preventDefault();
           updateSource(edit.next);

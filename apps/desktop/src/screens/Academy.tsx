@@ -9,6 +9,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { ACADEMY_CHAPTERS } from "../academyData";
 import type { AcademyChapter, DeepChapter, SimpleChapter } from "../academyData";
+import ThinkingIndicator from "../ThinkingIndicator";
 import type { StudioSettings, TestCaseResultDto } from "../types";
 
 type TokenKind = "plain" | "comment" | "string" | "keyword" | "builtin" | "number";
@@ -377,6 +378,15 @@ const ASK_QUICK_ACTIONS: { label: string; prompt: string }[] = [
     prompt:
       "Quiz me with 3 short questions on this chapter. Do not reveal the answers until I reply.",
   },
+];
+
+/** Status lines cycled in the Ask AI drawer while the reply is in flight. */
+const ASK_PHRASES = [
+  "Re-reading this chapter…",
+  "Warming up the local model…",
+  "Tracing stack frames…",
+  "Drafting a runnable example…",
+  "Polishing the sarcasm…",
 ];
 
 /** Flattens the chapter into the context block sent with every question. */
@@ -990,7 +1000,9 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
               </article>
             ))}
 
-            {asking && <p className="nf-muted nf-mentor-thinking">Thinking…</p>}
+            {asking && (
+              <ThinkingIndicator phrases={ASK_PHRASES} label="The mentor is thinking" />
+            )}
 
             {chat.error && (
               <div className="nf-error">

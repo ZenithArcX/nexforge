@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import ThinkingIndicator from "../ThinkingIndicator";
 import type { StudioSettings } from "../types";
 
 type MentorMode = "teacher" | "senior" | "debugger" | "reviewer";
@@ -269,7 +270,7 @@ export default function AiMentor({ settings, onOpenSettings }: AiMentorProps) {
           </article>
         ))}
 
-        {sending && <p className="nf-muted nf-mentor-thinking">Thinking…</p>}
+        {sending && <ThinkingIndicator label="The mentor is thinking" />}
       </div>
 
       <div className="nf-mentor-composer">
