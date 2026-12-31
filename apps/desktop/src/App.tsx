@@ -11,8 +11,8 @@ import Extensions from "./screens/Extensions";
 import HomeDashboard from "./screens/HomeDashboard";
 import MncAssessments from "./screens/MncAssessments";
 import Observatory from "./screens/Observatory";
-import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
+import Profile from "./screens/Profile";
 import Projects from "./screens/Projects";
 import RevisionCentre from "./screens/RevisionCentre";
 import Settings from "./screens/Settings";
@@ -44,31 +44,6 @@ const SCREENS: ScreenDefinition[] = [
   { id: "diagnostics", label: "System Diagnostics", group: "personal", icon: "🩺" },
 ];
 
-type PlaceholderId = Exclude<
-  ScreenId,
-  | "home"
-  | "academy"
-  | "assessments"
-  | "epub-reader"
-  | "arena"
-  | "practice"
-  | "mentor"
-  | "observatory"
-  | "revision"
-  | "settings"
-  | "diagnostics"
-  | "devtools"
-  | "extensions"
-  | "projects"
->;
-
-const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  profile: {
-    summary: "Your local identity and learning summary.",
-    items: ["Display name and avatar", "Solved / attempted totals", "Export progress as JSON"],
-  },
-};
-
 const LAST_PROBLEM_STORAGE_KEY = "nexforge_last_problem_v1";
 
 function loadLastProblem(): string | null {
@@ -77,6 +52,39 @@ function loadLastProblem(): string | null {
   } catch {
     return null;
   }
+}
+
+const EXTENSIONS_STORAGE_KEY = "nexforge_extensions_v1";
+const EXTENSIONS_CHANGED_EVENT = "nexforge:extensions-changed";
+const TOKYO_NIGHT_EXTENSION_ID = "nexforge.tokyo-night-theme";
+const TOKYO_NIGHT_THEME_CLASS = "ext-theme-tokyo-night";
+
+/** True when `extensionId` is present in the installed set and enabled. */
+function isExtensionEnabled(extensionId: string): boolean {
+  try {
+    const raw = window.localStorage.getItem(EXTENSIONS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return false;
+    return parsed.some((entry: unknown) => {
+      if (typeof entry !== "object" || entry === null) return false;
+      const record = entry as { enabled?: unknown; manifest?: unknown };
+      if (record.enabled !== true) return false;
+      const manifest = record.manifest;
+      if (typeof manifest !== "object" || manifest === null) return false;
+      return (manifest as { id?: unknown }).id === extensionId;
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** Applies (or clears) extension-provided runtime themes on <html>. */
+function applyExtensionThemes() {
+  document.documentElement.classList.toggle(
+    TOKYO_NIGHT_THEME_CLASS,
+    isExtensionEnabled(TOKYO_NIGHT_EXTENSION_ID),
+  );
 }
 
 export default function App() {
@@ -126,6 +134,16 @@ export default function App() {
     document.documentElement.style.setProperty("--editor-tab-size", String(settings.tabSize));
     saveSettings(settings);
   }, [settings]);
+
+  // Extension themes: applied on boot and whenever the Extensions screen
+  // mutates the installed set (install / enable / disable / uninstall).
+  useEffect(() => {
+    applyExtensionThemes();
+    window.addEventListener(EXTENSIONS_CHANGED_EVENT, applyExtensionThemes);
+    return () => {
+      window.removeEventListener(EXTENSIONS_CHANGED_EVENT, applyExtensionThemes);
+    };
+  }, []);
 
   const refreshDiagnostics = useCallback(() => {
     setDiagnosticsLoading(true);
@@ -326,6 +344,8 @@ export default function App() {
 
           {activeScreen === "projects" && <Projects />}
 
+          {activeScreen === "profile" && <Profile />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -355,27 +375,6 @@ export default function App() {
             />
           )}
 
-          {activeScreen !== "home" &&
-            activeScreen !== "academy" &&
-            activeScreen !== "assessments" &&
-            activeScreen !== "epub-reader" &&
-            activeScreen !== "arena" &&
-            activeScreen !== "devtools" &&
-            activeScreen !== "extensions" &&
-            activeScreen !== "projects" &&
-            activeScreen !== "practice" &&
-            activeScreen !== "mentor" &&
-            activeScreen !== "observatory" &&
-            activeScreen !== "revision" &&
-            activeScreen !== "settings" &&
-            activeScreen !== "diagnostics" && (
-            <PlaceholderScreen
-              title={activeDefinition.label}
-              summary={PLACEHOLDERS[activeScreen].summary}
-              items={PLACEHOLDERS[activeScreen].items}
-              onOpenPractice={() => openPractice()}
-            />
-          )}
         </main>
       </div>
 

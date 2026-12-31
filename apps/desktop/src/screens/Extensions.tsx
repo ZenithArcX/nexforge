@@ -15,6 +15,20 @@ const EXTENSION_ID_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
+const EXTENSIONS_CHANGED_EVENT = "nexforge:extensions-changed";
+
+/**
+ * Shortcuts owned by the desktop environment (GNOME/KDE) or window manager.
+ * They never reach the webview, so an extension binding one is a silent no-op.
+ */
+const RESERVED_OS_KEYS: readonly string[] = [
+  "Ctrl+Alt+D",
+  "Ctrl+Alt+T",
+  "Ctrl+Alt+L",
+  "Ctrl+Alt+Delete",
+  "Alt+F4",
+];
+
 export interface ExtensionKeybinding {
   key: string;
   command: string;
@@ -109,7 +123,7 @@ const FALLBACK_MARKETPLACE: ExtensionManifest[] = [
     permissions: ["catalog:read", "progress:write", "execution:request"],
     contributes: {
       keybindings: [
-        { key: "Ctrl+Alt+D", command: "nexforge.dsa-interview-pack.openPractice" },
+        { key: "Alt+Shift+D", command: "nexforge.dsa-interview-pack.openPractice" },
       ],
     },
   },
@@ -139,6 +153,20 @@ function normalizeKeybinding(key: string): string {
   const keyPart = parts[parts.length - 1];
   const modifiers = parts.slice(0, -1).sort();
   return [...modifiers, keyPart].join("+");
+}
+
+const RESERVED_OS_KEY_SET = new Set(RESERVED_OS_KEYS.map(normalizeKeybinding));
+
+/** Non-blocking warnings for shortcuts the desktop environment already owns. */
+function findReservedKeyWarnings(manifest: ExtensionManifest): string[] {
+  const warnings: string[] = [];
+  for (const binding of manifest.contributes?.keybindings ?? []) {
+    if (!RESERVED_OS_KEY_SET.has(normalizeKeybinding(binding.key))) continue;
+    warnings.push(
+      `"${binding.key}" is reserved by the desktop environment (GNOME/KDE) and never reaches NexForge, so "${binding.command}" will not fire. Pick a different shortcut.`,
+    );
+  }
+  return warnings;
 }
 
 function compareVersions(a: string, b: string): number {
@@ -549,13 +577,15 @@ export default function Extensions() {
   const [registryWarning, setRegistryWarning] = useState<string | null>(null);
   const [usingFallback, setUsingFallback] = useState(false);
 
-  // Persist installed extensions.
+  // Persist installed extensions, then notify the shell. Emitting from this
+  // effect guarantees listeners re-read the freshly written extension set.
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(installed));
     } catch {
       // Storage may be unavailable (private mode); the in-memory list still works.
     }
+    window.dispatchEvent(new Event(EXTENSIONS_CHANGED_EVENT));
   }, [installed]);
 
   // Persist the configured registry URL.
@@ -857,6 +887,25 @@ export default function Extensions() {
     reader.readAsText(file);
   }
 
+  function renderReservedKeyWarning(manifest: ExtensionManifest) {
+    const warnings = findReservedKeyWarnings(manifest);
+    if (warnings.length === 0) return null;
+    return (
+      <div
+        className="nf-arena-callout"
+        style={{ borderLeftColor: "var(--nf-accent-amber)" }}
+      >
+        <span className="nf-arena-callout-title">
+          Desktop-reserved shortcut · {warnings.length} warning
+          {warnings.length === 1 ? "" : "s"}
+        </span>
+        {warnings.map((warning) => (
+          <p key={warning}>{warning}</p>
+        ))}
+      </div>
+    );
+  }
+
   function renderInstalledCard(record: InstalledExtension) {
     const { manifest } = record;
     return (
@@ -957,6 +1006,8 @@ export default function Extensions() {
         </p>
 
         <p className="nf-reader-p">{manifest.description}</p>
+
+        {renderReservedKeyWarning(manifest)}
 
         {enablePreview.length > 0 && (
           <div className="nf-arena-callout">
@@ -1062,6 +1113,8 @@ export default function Extensions() {
             </p>
           )}
         </div>
+
+        {renderReservedKeyWarning(manifest)}
 
         <div className="nf-card">
           <span className="nf-academy-callout-title">
@@ -1186,6 +1239,8 @@ export default function Extensions() {
             ) : null}
           </div>
         )}
+
+        {previewManifest && renderReservedKeyWarning(previewManifest)}
 
         <div className="nf-arena-actions">
           <button
