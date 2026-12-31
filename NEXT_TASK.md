@@ -1,7 +1,5 @@
 # Next Task
 
-- **ID:** NF-018
-- **Milestone:** M7 — External Catalog & Release Packaging
-- **Title:** First Release Build & Footprint Check (`npx tauri build`)
-- **Scope:**
-  - Run `npx tauri build` inside `apps/desktop` and record final binary/bundle sizes.
+- **ID:** NF-019
+- **Milestone:** M8 — Content, Packaging & Distribution
+- **Title:** TBD (Install `.deb` locally, shrink binary with `strip`/LTO, add icons & problem packs, or push to GitHub)

@@ -1,8 +1,8 @@
 # NexForge — Project Status
 
-- **Current Milestone:** M7 — External Catalog & Release Packaging
+- **Current Milestone:** M7 — External Catalog & Release Packaging (Complete)
 - **Active Branch:** `master`
-- **Last Verified Milestone:** `NF-017` (external JSON problem loading from `data_dir/problems`)
+- **Last Verified Milestone:** `NF-018` (first production release build verified)
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete.
@@ -23,6 +23,7 @@
 - **NF-015** (`68e7af6`): Built-in multi-test-case catalog (`apps/desktop/src-tauri/src/catalog.rs`), `list_problems` / `run_catalog_submission`, and progress sidebar.
 - **NF-016**: Editor UX polish (`Tab` 4-space indent, `Ctrl+Enter` run, full-width layout, inline `<code>` prompt rendering).
 - **NF-017**: External JSON problem loading from `AppPaths::data_dir/problems` (`all_problems`, `find_problem_in`), overriding built-ins on matching IDs and skipping malformed files.
+- **NF-018**: Updated bundle identifier to `com.nexforge.desktop` and built first release artifacts (`14M` binary, `4.2M` `.deb`, `86M` `.AppImage`).
 
 ## In Progress
 - None.
