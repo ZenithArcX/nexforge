@@ -18,6 +18,11 @@ pub struct ExecutionLimits {
     pub max_memory_mb: u64,
     /// Maximum captured stdout/stderr bytes.
     pub max_output_bytes: usize,
+    /// Maximum address-space bytes for the child process, when enforced.
+    ///
+    /// `None` disables the cap. On Unix this is applied via `RLIMIT_AS`; other
+    /// platforms currently ignore it.
+    pub max_memory_bytes: Option<u64>,
 }
 
 impl Default for ExecutionLimits {
@@ -26,6 +31,7 @@ impl Default for ExecutionLimits {
             timeout_ms: 2_000,
             max_memory_mb: 128,
             max_output_bytes: 65_536,
+            max_memory_bytes: Some(256 * 1024 * 1024),
         }
     }
 }
@@ -153,6 +159,7 @@ mod tests {
         assert_eq!(limits.timeout_ms, 2_000);
         assert_eq!(limits.max_memory_mb, 128);
         assert_eq!(limits.max_output_bytes, 65_536);
+        assert_eq!(limits.max_memory_bytes, Some(256 * 1024 * 1024));
     }
 
     #[test]

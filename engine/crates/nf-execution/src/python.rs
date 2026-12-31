@@ -1,9 +1,11 @@
 //! Local Python executor backed by the host interpreter.
 //!
 //! [`LocalPythonExecutor`] runs a program with `python3 -I -c <source>`, piping
-//! stdin/stdout/stderr and enforcing wall-clock and output-size ceilings. It is
-//! a pragmatic stepping stone toward a fully sandboxed runner: it does not
-//! isolate the filesystem or network.
+//! stdin/stdout/stderr and enforcing wall-clock, output-size, and (on Unix)
+//! address-space ceilings. On Unix the child also leads its own process group
+//! so a timeout reaps forked grandchildren. It is a pragmatic stepping stone
+//! toward a fully sandboxed runner: it does not isolate the filesystem or
+//! network.
 
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -30,7 +32,51 @@ impl LocalPythonExecutor {
             python_bin: python_bin.into(),
         }
     }
+
+    /// Builds the interpreter command for `request`.
+    ///
+    /// On Unix the child leads its own process group so a timeout can reap
+    /// forked grandchildren, and a configured memory ceiling is enforced by a
+    /// small bootstrap that sets `RLIMIT_AS` before running the submission.
+    fn build_command(&self, request: &ExecutionRequest) -> Command {
+        let mut command = Command::new(&self.python_bin);
+        command.arg("-I");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+
+            command.process_group(0);
+
+            if let Some(limit) = request.limits.max_memory_bytes {
+                command
+                    .arg("-c")
+                    .arg(MEMORY_CAPPED_BOOTSTRAP)
+                    .arg(limit.to_string())
+                    .arg(&request.source);
+                return command;
+            }
+        }
+
+        command.arg("-c").arg(&request.source);
+        command
+    }
 }
+
+/// Bootstrap that applies an address-space cap before running the submission.
+///
+/// Invoked as `python3 -I -c <BOOTSTRAP> <limit-bytes> <source>`. It sets
+/// `RLIMIT_AS` so runaway allocations fail with `MemoryError` instead of
+/// exhausting host memory, then executes the submission as `__main__`.
+#[cfg(unix)]
+const MEMORY_CAPPED_BOOTSTRAP: &str = "\
+import resource, sys
+limit = int(sys.argv[1])
+resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+source = sys.argv[2]
+sys.argv = ['-c']
+exec(compile(source, '<submission>', 'exec'), {'__name__': '__main__', '__builtins__': __builtins__})
+";
 
 impl CodeExecutor for LocalPythonExecutor {
     fn execute(&self, request: &ExecutionRequest) -> ExecutionResult {
@@ -45,15 +91,13 @@ impl CodeExecutor for LocalPythonExecutor {
             return rejected(request, &message, started);
         }
 
-        let mut child = match Command::new(&self.python_bin)
-            .arg("-I")
-            .arg("-c")
-            .arg(&request.source)
+        let mut command = self.build_command(request);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
+            .stderr(Stdio::piped());
+
+        let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
                 return ExecutionResult {
@@ -96,16 +140,14 @@ impl CodeExecutor for LocalPythonExecutor {
                 Ok(Some(status)) => break Some(status),
                 Ok(None) => {
                     if started.elapsed() >= timeout {
-                        let _ = child.kill();
-                        let _ = child.wait();
+                        terminate(&mut child);
                         timed_out = true;
                         break None;
                     }
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 Err(_) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    terminate(&mut child);
                     break None;
                 }
             }
@@ -163,6 +205,27 @@ fn rejected(request: &ExecutionRequest, message: &str, started: Instant) -> Exec
         exit_code: None,
         duration_ms: started.elapsed().as_millis() as u64,
     }
+}
+
+/// Kills the child process and, on Unix, its entire process group.
+///
+/// The child is spawned as a process-group leader, so signalling the negative
+/// pid reaps any grandchildren it forked before the direct child is killed.
+fn terminate(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let pid = child.id();
+        let _ = Command::new("kill")
+            .arg("-9")
+            .arg("--")
+            .arg(format!("-{pid}"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Reads from `reader` until EOF, retaining at most `limit` bytes.
@@ -251,6 +314,69 @@ mod tests {
 
         assert_eq!(result.status, ExecutionStatus::TimedOut);
         assert_eq!(result.exit_code, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_kills_forked_grandchildren() {
+        let executor = LocalPythonExecutor::default();
+        let marker = std::env::temp_dir().join(format!(
+            "nexforge-timeout-{}-{}.marker",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or_default()
+        ));
+        let _ = std::fs::remove_file(&marker);
+
+        let source = "import subprocess, sys, time\n\
+                      marker = sys.stdin.readline().strip()\n\
+                      subprocess.Popen([sys.executable, '-c', 'import sys, time; time.sleep(0.4); open(sys.argv[1], \"w\").close()', marker])\n\
+                      while True:\n    time.sleep(0.05)\n";
+        let limits = ExecutionLimits {
+            timeout_ms: 200,
+            ..ExecutionLimits::default()
+        };
+
+        let result = executor.execute(&request(source, &format!("{}\n", marker.display()), limits));
+
+        assert_eq!(result.status, ExecutionStatus::TimedOut);
+        assert_eq!(result.exit_code, None);
+
+        // A surviving grandchild would write its marker after ~0.4s; give it
+        // time, then confirm the process-group kill reaped it.
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        assert!(
+            !marker.exists(),
+            "grandchild survived the process-group kill: {}",
+            marker.display()
+        );
+        let _ = std::fs::remove_file(&marker);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn memory_bomb_fails_fast_with_memory_error() {
+        let executor = LocalPythonExecutor::default();
+        let limits = ExecutionLimits {
+            timeout_ms: 5_000,
+            ..ExecutionLimits::default()
+        };
+
+        let result = executor.execute(&request(
+            "x = bytearray(512 * 1024 * 1024)\nprint(len(x))",
+            "",
+            limits,
+        ));
+
+        assert_ne!(result.status, ExecutionStatus::TimedOut);
+        assert_ne!(result.exit_code, Some(0));
+        assert!(
+            result.stderr.contains("MemoryError"),
+            "expected MemoryError, got stderr: {}",
+            result.stderr
+        );
     }
 
     #[test]
