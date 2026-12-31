@@ -4,6 +4,7 @@ import "./App.css";
 import CommandPalette from "./components/CommandPalette";
 import Academy from "./screens/Academy";
 import AiMentor from "./screens/AiMentor";
+import DeveloperTools from "./screens/DeveloperTools";
 import EngineeringArena from "./screens/EngineeringArena";
 import EpubReader from "./screens/EpubReader";
 import HomeDashboard from "./screens/HomeDashboard";
@@ -54,17 +55,10 @@ type PlaceholderId = Exclude<
   | "revision"
   | "settings"
   | "diagnostics"
+  | "devtools"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  devtools: {
-    summary: "Inspection utilities for the engine and stored data.",
-    items: [
-      "SQLite browser for submissions",
-      "Execution trace viewer",
-      "Problem pack validator",
-    ],
-  },
   extensions: {
     summary: "Installable add-ons that extend the studio.",
     items: ["Extension registry", "Sandboxed extension runtime", "Enable / disable per workspace"],
@@ -328,6 +322,8 @@ export default function App() {
 
           {activeScreen === "arena" && <EngineeringArena tabSize={settings.tabSize} />}
 
+          {activeScreen === "devtools" && <DeveloperTools tabSize={settings.tabSize} />}
+
           {activeScreen === "assessments" && <MncAssessments />}
 
           {activeScreen === "observatory" && <Observatory />}
@@ -368,6 +364,7 @@ export default function App() {
             activeScreen !== "assessments" &&
             activeScreen !== "epub-reader" &&
             activeScreen !== "arena" &&
+            activeScreen !== "devtools" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
             activeScreen !== "observatory" &&
