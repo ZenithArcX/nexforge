@@ -356,8 +356,11 @@ fn list_submissions(
 /// (`urllib.request` + `json`), so the desktop app needs no extra crates. The
 /// payload travels over stdin, which keeps prompts and API keys out of the
 /// process argument list (`ps` only ever sees the fixed bridge script).
+///
+/// The subprocess runs on Tauri's blocking thread pool, so a slow model never
+/// freezes the webview.
 #[tauri::command]
-fn ask_ai_mentor(
+async fn ask_ai_mentor(
     provider: String,
     endpoint: String,
     model: String,
@@ -375,79 +378,85 @@ fn ask_ai_mentor(
     })
     .to_string();
 
-    let mut child = std::process::Command::new("python3")
-        .arg("-I")
-        .arg("-c")
-        .arg(AI_MENTOR_BRIDGE)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("failed to start the AI bridge (python3 is required): {error}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut child = std::process::Command::new("python3")
+            .arg("-I")
+            .arg("-c")
+            .arg(AI_MENTOR_BRIDGE)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|error| {
+                format!("failed to start the AI bridge (python3 is required): {error}")
+            })?;
 
-    if let Some(mut stdin) = child.stdin.take() {
-        use std::io::Write;
-        stdin
-            .write_all(payload.as_bytes())
-            .map_err(|error| format!("failed to send the request to the AI bridge: {error}"))?;
-    }
-
-    let stdout_handle = child.stdout.take().map(|mut stdout| {
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut buffer = String::new();
-            let _ = stdout.read_to_string(&mut buffer);
-            buffer
-        })
-    });
-    let stderr_handle = child.stderr.take().map(|mut stderr| {
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut buffer = String::new();
-            let _ = stderr.read_to_string(&mut buffer);
-            buffer
-        })
-    });
-
-    // The bridge caps its own request at 30s; this outer guard covers a hung
-    // interpreter or a DNS lookup that never returns.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if std::time::Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err("the AI request timed out after 40 seconds".to_string());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            Err(error) => return Err(format!("failed to wait for the AI bridge: {error}")),
+        if let Some(mut stdin) = child.stdin.take() {
+            use std::io::Write;
+            stdin
+                .write_all(payload.as_bytes())
+                .map_err(|error| format!("failed to send the request to the AI bridge: {error}"))?;
         }
-    };
 
-    let stdout = stdout_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-    let stderr = stderr_handle
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
-
-    if !status.success() {
-        let message = stderr.trim();
-        return Err(if message.is_empty() {
-            "the AI provider returned an error with no detail".to_string()
-        } else {
-            message.to_string()
+        let stdout_handle = child.stdout.take().map(|mut stdout| {
+            std::thread::spawn(move || {
+                use std::io::Read;
+                let mut buffer = String::new();
+                let _ = stdout.read_to_string(&mut buffer);
+                buffer
+            })
         });
-    }
+        let stderr_handle = child.stderr.take().map(|mut stderr| {
+            std::thread::spawn(move || {
+                use std::io::Read;
+                let mut buffer = String::new();
+                let _ = stderr.read_to_string(&mut buffer);
+                buffer
+            })
+        });
 
-    let reply = stdout.trim();
-    if reply.is_empty() {
-        return Err("the AI provider returned an empty reply".to_string());
-    }
-    Ok(reply.to_string())
+        // The bridge caps its own request at 30s; this outer guard covers a hung
+        // interpreter or a DNS lookup that never returns.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {
+                    if std::time::Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err("the AI request timed out after 40 seconds".to_string());
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                Err(error) => return Err(format!("failed to wait for the AI bridge: {error}")),
+            }
+        };
+
+        let stdout = stdout_handle
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+        let stderr = stderr_handle
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+
+        if !status.success() {
+            let message = stderr.trim();
+            return Err(if message.is_empty() {
+                "the AI provider returned an error with no detail".to_string()
+            } else {
+                message.to_string()
+            });
+        }
+
+        let reply = stdout.trim();
+        if reply.is_empty() {
+            return Err("the AI provider returned an empty reply".to_string());
+        }
+        Ok(reply.to_string())
+    })
+    .await
+    .map_err(|error| format!("task join error: {error}"))?
 }
 
 /// Stdlib-only bridge that performs the actual HTTP call.
@@ -476,7 +485,7 @@ messages = [
 
 if provider == "ollama":
     url = endpoint + "/api/chat"
-    body = {"model": model, "stream": False, "messages": messages}
+    body = {"model": model, "stream": False, "keep_alive": "10m", "messages": messages}
     headers = {"Content-Type": "application/json"}
 else:
     url = endpoint + "/chat/completions"
@@ -493,14 +502,14 @@ request = urllib.request.Request(
 )
 
 try:
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(request, timeout=120) as response:
         data = json.loads(response.read().decode("utf-8"))
 except urllib.error.HTTPError as error:
     detail = error.read().decode("utf-8", "replace")[:1500]
     sys.stderr.write(f"{provider} returned HTTP {error.code} from {url}: {detail}")
     sys.exit(1)
 except TimeoutError:
-    sys.stderr.write(f"{provider} timed out after 30s at {url}")
+    sys.stderr.write(f"{provider} timed out after 120s at {url}")
     sys.exit(1)
 except urllib.error.URLError as error:
     sys.stderr.write(f"could not reach {url}: {error.reason}. Is the server running?")
