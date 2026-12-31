@@ -3,7 +3,10 @@
 //! This module ships a small, self-contained set of learner problems so the
 //! desktop UI can list them and run submissions without any network access.
 
+use std::path::{Path, PathBuf};
+
 use nf_evaluation::TestCase;
+use serde::Deserialize;
 
 /// A problem in the built-in catalog.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +33,120 @@ pub fn find_problem(id: &str) -> Option<CatalogProblem> {
     builtin_problems()
         .into_iter()
         .find(|problem| problem.id == id)
+}
+
+/// JSON shape of a single test case inside an external problem file.
+#[derive(Debug, Deserialize)]
+struct ExternalTestCaseDto {
+    /// Stable identifier for the case.
+    id: String,
+    /// Data fed to the program's stdin.
+    stdin: String,
+    /// Expected program stdout.
+    expected_stdout: String,
+}
+
+/// JSON shape of an external problem file dropped into `data_dir/problems`.
+#[derive(Debug, Deserialize)]
+struct ExternalProblemDto {
+    /// Stable problem identifier.
+    id: String,
+    /// Human-readable title shown in the problem list.
+    title: String,
+    /// Markdown-free description of what the program must do.
+    prompt: String,
+    /// Seed source shown in the editor for a fresh attempt.
+    starter_code: String,
+    /// Cases the submission is graded against.
+    test_cases: Vec<ExternalTestCaseDto>,
+}
+
+impl From<ExternalProblemDto> for CatalogProblem {
+    fn from(dto: ExternalProblemDto) -> Self {
+        Self {
+            id: dto.id,
+            title: dto.title,
+            prompt: dto.prompt,
+            starter_code: dto.starter_code,
+            test_cases: dto
+                .test_cases
+                .into_iter()
+                .map(|case| TestCase {
+                    id: case.id,
+                    stdin: case.stdin,
+                    expected_stdout: case.expected_stdout,
+                    hidden: false,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Returns the built-in catalog merged with external JSON problems.
+///
+/// External files live in `data_dir/problems/*.json` and are read in filename
+/// order. A missing directory is not an error; unreadable or malformed files
+/// are reported on stderr and skipped so startup always succeeds. An external
+/// problem whose `id` matches a built-in entry replaces it in place.
+pub fn all_problems(data_dir: &Path) -> Vec<CatalogProblem> {
+    let mut problems = builtin_problems();
+    let problems_dir = data_dir.join("problems");
+
+    let entries = match std::fs::read_dir(&problems_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!(
+                    "warning: failed to read problems directory {}: {error}",
+                    problems_dir.display()
+                );
+            }
+            return problems;
+        }
+    };
+
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        })
+        .collect();
+    files.sort();
+
+    for file in files {
+        match load_external_problem(&file) {
+            Ok(problem) => match problems
+                .iter_mut()
+                .find(|existing| existing.id == problem.id)
+            {
+                Some(existing) => *existing = problem,
+                None => problems.push(problem),
+            },
+            Err(error) => eprintln!("warning: skipping problem file {}: {error}", file.display()),
+        }
+    }
+
+    problems
+}
+
+/// Looks up a catalog problem by id across built-in and external problems.
+pub fn find_problem_in(data_dir: &Path, id: &str) -> Option<CatalogProblem> {
+    all_problems(data_dir)
+        .into_iter()
+        .find(|problem| problem.id == id)
+}
+
+/// Reads and validates a single external problem file.
+fn load_external_problem(path: &Path) -> Result<CatalogProblem, String> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| format!("failed to read file: {error}"))?;
+    let dto: ExternalProblemDto =
+        serde_json::from_str(&text).map_err(|error| format!("invalid JSON: {error}"))?;
+    Ok(CatalogProblem::from(dto))
 }
 
 fn hello_name() -> CatalogProblem {
@@ -126,6 +243,18 @@ fn is_palindrome() -> CatalogProblem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// Creates a unique temp directory containing an empty `problems/` folder.
+    fn unique_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!("nexforge-catalog-{label}-{nanos}"));
+        std::fs::create_dir_all(dir.join("problems")).expect("create temp dir");
+        dir
+    }
 
     #[test]
     fn catalog_has_three_problems_with_three_cases_each() {
@@ -151,5 +280,74 @@ mod tests {
     fn find_problem_returns_known_and_unknown_ids() {
         assert!(find_problem("sum-two").is_some());
         assert!(find_problem("does-not-exist").is_none());
+    }
+
+    #[test]
+    fn loads_valid_external_problem_and_skips_malformed() {
+        let dir = unique_temp_dir("valid");
+        let problems_dir = dir.join("problems");
+        std::fs::write(
+            problems_dir.join("extra.json"),
+            r#"{
+                "id": "external-echo",
+                "title": "Echo",
+                "prompt": "Print the line read from stdin.",
+                "starter_code": "print(input())\n",
+                "test_cases": [
+                    {"id": "tc-1", "stdin": "hi\n", "expected_stdout": "hi\n"}
+                ]
+            }"#,
+        )
+        .expect("write valid problem");
+        std::fs::write(problems_dir.join("broken.json"), "{ not json")
+            .expect("write malformed problem");
+
+        let problems = all_problems(&dir);
+
+        let external = problems
+            .iter()
+            .find(|problem| problem.id == "external-echo")
+            .expect("external problem should be loaded");
+        assert_eq!(external.title, "Echo");
+        assert_eq!(external.test_cases.len(), 1);
+        assert_eq!(problems.len(), builtin_problems().len() + 1);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn external_problem_replaces_matching_builtin() {
+        let dir = unique_temp_dir("override");
+        let problems_dir = dir.join("problems");
+        std::fs::write(
+            problems_dir.join("sum-two.json"),
+            r#"{
+                "id": "sum-two",
+                "title": "Sum Two (custom)",
+                "prompt": "Add two integers.",
+                "starter_code": "print(sum(map(int, input().split())))\n",
+                "test_cases": [
+                    {"id": "tc-1", "stdin": "2 3\n", "expected_stdout": "5\n"}
+                ]
+            }"#,
+        )
+        .expect("write overriding problem");
+
+        let problems = all_problems(&dir);
+
+        assert_eq!(
+            problems
+                .iter()
+                .filter(|problem| problem.id == "sum-two")
+                .count(),
+            1
+        );
+        assert_eq!(problems.len(), builtin_problems().len());
+
+        let replaced = find_problem_in(&dir, "sum-two").expect("problem");
+        assert_eq!(replaced.title, "Sum Two (custom)");
+        assert_eq!(replaced.test_cases.len(), 1);
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

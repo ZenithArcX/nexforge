@@ -1,8 +1,8 @@
 # NexForge — Project Status
 
-- **Current Milestone:** M6 — Observability & Multi-Test Evaluation
+- **Current Milestone:** M7 — External Catalog & Release Packaging
 - **Active Branch:** `master`
-- **Last Verified Milestone:** `NF-016` (editor UX polish: Tab indent, Ctrl+Enter, full-width, inline code prompts)
+- **Last Verified Milestone:** `NF-017` (external JSON problem loading from `data_dir/problems`)
 
 ## Completed
 - **NF-000** (`e813bd8`): Environment reconnaissance complete.
@@ -22,6 +22,7 @@
 - **NF-014** (`d60e056`): Surfaced `stderr`, `exit_code`, and `duration_ms` in `TestCaseResult`, `TestCaseResultDto`, and UI.
 - **NF-015** (`68e7af6`): Built-in multi-test-case catalog (`apps/desktop/src-tauri/src/catalog.rs`), `list_problems` / `run_catalog_submission`, and progress sidebar.
 - **NF-016**: Editor UX polish (`Tab` 4-space indent, `Ctrl+Enter` run, full-width layout, inline `<code>` prompt rendering).
+- **NF-017**: External JSON problem loading from `AppPaths::data_dir/problems` (`all_problems`, `find_problem_in`), overriding built-ins on matching IDs and skipping malformed files.
 
 ## In Progress
 - None.

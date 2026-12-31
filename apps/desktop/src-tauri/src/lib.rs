@@ -160,9 +160,10 @@ fn run_python_submission(
 /// Returns the built-in catalog with persisted progress badges attached.
 #[tauri::command]
 fn list_problems() -> Result<Vec<ProblemSummaryDto>, String> {
+    let paths = AppPaths::detect()?;
     let store = open_store()?;
 
-    Ok(catalog::builtin_problems()
+    Ok(catalog::all_problems(&paths.data_dir)
         .into_iter()
         .map(|problem| {
             let progress = store.get_progress(&problem.id);
@@ -188,7 +189,8 @@ fn run_catalog_submission(
     problem_id: String,
     source: String,
 ) -> Result<SubmissionResponse, String> {
-    let problem = catalog::find_problem(&problem_id)
+    let paths = AppPaths::detect()?;
+    let problem = catalog::find_problem_in(&paths.data_dir, &problem_id)
         .ok_or_else(|| format!("unknown problem id: {problem_id}"))?;
     let store = open_store()?;
 
