@@ -16,7 +16,8 @@ body {
 .nf-layout {
   display: grid;
   grid-template-columns: 260px 1fr;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .nf-sidebar {
@@ -26,6 +27,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .nf-brand h1 {
@@ -111,6 +115,14 @@ body {
   flex-direction: column;
   gap: 16px;
   width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.nf-main > * {
+  flex-shrink: 0;
 }
 
 .nf-header {
@@ -584,11 +596,11 @@ kbd {
 .nf-scratchpad {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   background: #161b22;
   border: 1px solid #30363d;
   border-radius: 6px;
-  padding: 12px;
+  padding: 10px 12px;
 }
 
 .nf-scratch-head {
@@ -640,11 +652,11 @@ kbd {
 .nf-history {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   background: #161b22;
   border: 1px solid #30363d;
   border-radius: 6px;
-  padding: 12px;
+  padding: 10px 12px;
 }
 
 .nf-history-body {
