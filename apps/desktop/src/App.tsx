@@ -13,6 +13,7 @@ import MncAssessments from "./screens/MncAssessments";
 import Observatory from "./screens/Observatory";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
+import Projects from "./screens/Projects";
 import RevisionCentre from "./screens/RevisionCentre";
 import Settings from "./screens/Settings";
 import SystemDiagnostics from "./screens/SystemDiagnostics";
@@ -58,17 +59,10 @@ type PlaceholderId = Exclude<
   | "diagnostics"
   | "devtools"
   | "extensions"
+  | "projects"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  projects: {
-    summary: "Free-form workspaces for your own Python projects.",
-    items: [
-      "Multi-file editor",
-      "Project-scoped run configurations",
-      "Export to a local folder",
-    ],
-  },
   profile: {
     summary: "Your local identity and learning summary.",
     items: ["Display name and avatar", "Solved / attempted totals", "Export progress as JSON"],
@@ -330,6 +324,8 @@ export default function App() {
 
           {activeScreen === "revision" && <RevisionCentre />}
 
+          {activeScreen === "projects" && <Projects />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -366,6 +362,7 @@ export default function App() {
             activeScreen !== "arena" &&
             activeScreen !== "devtools" &&
             activeScreen !== "extensions" &&
+            activeScreen !== "projects" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&
             activeScreen !== "observatory" &&
