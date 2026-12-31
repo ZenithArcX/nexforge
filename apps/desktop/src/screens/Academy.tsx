@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -8,7 +7,7 @@ import {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ACADEMY_CHAPTERS } from "../academyData";
-import type { AcademyChapter, DeepChapter, SimpleChapter } from "../academyData";
+import type { AcademyChapter } from "../academyData";
 import ThinkingIndicator from "../ThinkingIndicator";
 import type { StudioSettings, TestCaseResultDto } from "../types";
 
@@ -174,120 +173,6 @@ function highlightPython(code: string): ReactNode[] {
       </span>
     ),
   );
-}
-
-/** Narrows an unknown JSON value to a plain object record. */
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-/** Reads a string field, falling back when absent or not a string. */
-function readString(record: Record<string, unknown>, key: string, fallback = ""): string {
-  const value = record[key];
-  return typeof value === "string" ? value : fallback;
-}
-
-/** Reads a string array, dropping non-string entries. */
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === "string")
-    : [];
-}
-
-/** Parses the `simple` reading, returning `null` when it is missing. */
-function parseSimpleChapter(value: unknown): SimpleChapter | null {
-  const record = asRecord(value);
-  if (!record) return null;
-  return {
-    intro: readString(record, "intro"),
-    analogy: readString(record, "analogy"),
-    pitfall: readString(record, "pitfall"),
-    codeExample: readString(record, "codeExample"),
-    expectedOutput: readString(record, "expectedOutput"),
-  };
-}
-
-/** Parses the `deep` reading, returning `null` when it is missing. */
-function parseDeepChapter(value: unknown): DeepChapter | null {
-  const record = asRecord(value);
-  if (!record) return null;
-
-  const sections = Array.isArray(record.sections)
-    ? record.sections.flatMap((entry) => {
-        const section = asRecord(entry);
-        if (!section) return [];
-        return [
-          {
-            heading: readString(section, "heading"),
-            paragraphs: readStringArray(section.paragraphs),
-          },
-        ];
-      })
-    : [];
-
-  const glossary = Array.isArray(record.glossary)
-    ? record.glossary.flatMap((entry) => {
-        const item = asRecord(entry);
-        if (!item) return [];
-        return [
-          {
-            term: readString(item, "term"),
-            plain: readString(item, "plain"),
-            internals: readString(item, "internals"),
-          },
-        ];
-      })
-    : [];
-
-  return {
-    intro: readString(record, "intro"),
-    sections,
-    codeExample: readString(record, "codeExample"),
-    expectedOutput: readString(record, "expectedOutput"),
-    glossary,
-  };
-}
-
-/**
- * Parses one external chapter pack.
- *
- * Returns `null` for invalid JSON or a missing `id`/`title`/`simple`/`deep`
- * block so the loader can skip the file instead of crashing.
- */
-function parseChapter(raw: string): AcademyChapter | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-
-  const record = asRecord(parsed);
-  if (!record) return null;
-
-  const id = readString(record, "id").trim();
-  const title = readString(record, "title").trim();
-  const simple = parseSimpleChapter(record.simple);
-  const deep = parseDeepChapter(record.deep);
-  if (id === "" || title === "" || !simple || !deep) return null;
-
-  const minutes = record.readMinutes;
-  const readMinutes =
-    typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0
-      ? Math.round(minutes)
-      : 1;
-
-  return {
-    id,
-    title,
-    category: readString(record, "category", "external"),
-    readMinutes,
-    epubsHint: readString(record, "epubsHint"),
-    simple,
-    deep,
-  };
 }
 
 const DONE_STORAGE_KEY = "nexforge_academy_done_v1";
@@ -466,12 +351,6 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<TestCaseResultDto | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
-  const [externalChapters, setExternalChapters] = useState<AcademyChapter[]>([]);
-  const [importStatus, setImportStatus] = useState<string | null>(null);
-  const [importLoading, setImportLoading] = useState(false);
-  const [epubPath, setEpubPath] = useState("");
-  const [importingEpub, setImportingEpub] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [chats, setChats] = useState<Record<string, ChapterChat>>({});
   const [askingId, setAskingId] = useState<string | null>(null);
@@ -484,10 +363,7 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const askCounterRef = useRef(0);
   const askEndRef = useRef<HTMLDivElement | null>(null);
 
-  const chapters = useMemo(
-    () => [...ACADEMY_CHAPTERS, ...externalChapters],
-    [externalChapters],
-  );
+  const chapters = ACADEMY_CHAPTERS;
   const index = chapters.findIndex((chapter) => chapter.id === selectedId);
   const chapter = chapters[index] ?? chapters[0];
   const example = mode === "deep" ? chapter.deep : chapter.simple;
@@ -497,45 +373,6 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const chat = chats[chapter.id] ?? EMPTY_CHAT;
   const asking = askingId === chapter.id;
   const aiConfigured = settings.aiEndpoint.trim() !== "" && settings.aiModel.trim() !== "";
-
-  const loadExternal = useCallback(async (announce: boolean) => {
-    setImportLoading(true);
-    try {
-      const payloads = await invoke<string[]>("list_external_academy_chapters");
-      const seen = new Set(ACADEMY_CHAPTERS.map((entry) => entry.id));
-      const parsed: AcademyChapter[] = [];
-      let skipped = 0;
-
-      for (const payload of payloads) {
-        const candidate = parseChapter(payload);
-        if (!candidate || seen.has(candidate.id)) {
-          skipped += 1;
-          continue;
-        }
-        seen.add(candidate.id);
-        parsed.push(candidate);
-      }
-
-      setExternalChapters(parsed);
-      if (announce) {
-        setImportStatus(
-          payloads.length === 0
-            ? "No external packs found in ~/.local/share/nexforge/academy/"
-            : `${parsed.length} external chapter${parsed.length === 1 ? "" : "s"} loaded${
-                skipped > 0 ? ` · ${skipped} skipped` : ""
-              }.`,
-        );
-      }
-    } catch (error) {
-      setImportStatus(typeof error === "string" ? error : String(error));
-    } finally {
-      setImportLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadExternal(false);
-  }, [loadExternal]);
 
   useEffect(() => {
     persistDone(done);
@@ -642,21 +479,6 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
     }
   }
 
-  async function handleImportEpub() {
-    const path = epubPath.trim();
-    if (path === "" || importingEpub) return;
-    setImportingEpub(true);
-    setImportStatus(null);
-    try {
-      const status = await invoke<string>("import_epub_to_academy", { epubPath: path });
-      setImportStatus(status);
-      await loadExternal(false);
-    } catch (err) {
-      setImportStatus(typeof err === "string" ? err : String(err));
-    } finally {
-      setImportingEpub(false);
-    }
-  }
 
   async function handleIndex() {
     if (indexing) return;
@@ -738,54 +560,6 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
           </button>
         ))}
 
-        <div className="nf-academy-import">
-          <button
-            className="nf-topbar-btn"
-            onClick={() => {
-              setImportOpen((open) => !open);
-              void loadExternal(true);
-            }}
-            aria-expanded={importOpen}
-            disabled={importLoading}
-          >
-            {importLoading
-              ? "Scanning..."
-              : importOpen
-                ? "Hide import path"
-                : "Import chapter packs"}
-          </button>
-          {importOpen && (
-            <>
-              <p className="nf-muted nf-home-note">
-                Drop EPUB/JSON packs into{" "}
-                <code className="nf-inline-code">~/.local/share/nexforge/academy/</code>.
-              </p>
-              <div className="nf-academy-import-form">
-                <input
-                  className="nf-epub-input"
-                  type="text"
-                  value={epubPath}
-                  onChange={(event) => setEpubPath(event.target.value)}
-                  placeholder="~/Downloads/py4e.epub"
-                  aria-label="Path to an EPUB file"
-                  spellCheck={false}
-                />
-                <button
-                  className="nf-topbar-btn"
-                  onClick={() => void handleImportEpub()}
-                  disabled={importingEpub || epubPath.trim() === ""}
-                >
-                  {importingEpub ? "Importing…" : "Import EPUB"}
-                </button>
-              </div>
-            </>
-          )}
-          {importStatus && (
-            <p className="nf-muted nf-home-note" role="status">
-              {importStatus}
-            </p>
-          )}
-        </div>
       </aside>
 
       <section className="nf-academy-reader">

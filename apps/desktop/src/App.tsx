@@ -5,6 +5,7 @@ import CommandPalette from "./components/CommandPalette";
 import Academy from "./screens/Academy";
 import AiMentor from "./screens/AiMentor";
 import EngineeringArena from "./screens/EngineeringArena";
+import EpubReader from "./screens/EpubReader";
 import HomeDashboard from "./screens/HomeDashboard";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
@@ -22,6 +23,7 @@ import type {
 const SCREENS: ScreenDefinition[] = [
   { id: "home", label: "Home", group: "main", icon: "🏠" },
   { id: "academy", label: "Academy", group: "main", icon: "🎓" },
+  { id: "epub-reader", label: "EPUB Reader", group: "main", icon: "📖" },
   { id: "practice", label: "Practice Lab", group: "main", icon: "🧪" },
   { id: "arena", label: "Engineering Arena", group: "main", icon: "🏗️" },
   { id: "assessments", label: "MNC Assessments", group: "main", icon: "🏢" },
@@ -38,7 +40,14 @@ const SCREENS: ScreenDefinition[] = [
 
 type PlaceholderId = Exclude<
   ScreenId,
-  "home" | "academy" | "arena" | "practice" | "mentor" | "settings" | "diagnostics"
+  | "home"
+  | "academy"
+  | "epub-reader"
+  | "arena"
+  | "practice"
+  | "mentor"
+  | "settings"
+  | "diagnostics"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
@@ -317,6 +326,8 @@ export default function App() {
             <Academy settings={settings} onOpenSettings={() => setActiveScreen("settings")} />
           )}
 
+          {activeScreen === "epub-reader" && <EpubReader />}
+
           {activeScreen === "mentor" && (
             <AiMentor settings={settings} onOpenSettings={() => setActiveScreen("settings")} />
           )}
@@ -354,6 +365,7 @@ export default function App() {
 
           {activeScreen !== "home" &&
             activeScreen !== "academy" &&
+            activeScreen !== "epub-reader" &&
             activeScreen !== "arena" &&
             activeScreen !== "practice" &&
             activeScreen !== "mentor" &&

@@ -52,6 +52,7 @@ export interface SubmissionSummaryDto {
 export type ScreenId =
   | "home"
   | "academy"
+  | "epub-reader"
   | "practice"
   | "arena"
   | "assessments"
