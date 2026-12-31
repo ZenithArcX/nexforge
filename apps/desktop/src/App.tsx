@@ -96,6 +96,11 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<string | null>(null);
   const [topicFilter, setTopicFilter] = useState<string | null>(null);
+  const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const [customStdin, setCustomStdin] = useState("");
+  const [customResult, setCustomResult] = useState<TestCaseResultDto | null>(null);
+  const [customRunning, setCustomRunning] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -160,6 +165,8 @@ export default function App() {
     setHintOpen(false);
     setOutcome(null);
     setError(null);
+    setCustomResult(null);
+    setCustomError(null);
   }
 
   function updateSource(value: string) {
@@ -199,6 +206,24 @@ export default function App() {
       setOutcome(null);
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function handleRunCustom() {
+    if (!selected || customRunning) return;
+    setCustomRunning(true);
+    setCustomError(null);
+    try {
+      const response = await invoke<TestCaseResultDto>("run_custom_stdin", {
+        source,
+        stdin: customStdin,
+      });
+      setCustomResult(response);
+    } catch (err) {
+      setCustomResult(null);
+      setCustomError(typeof err === "string" ? err : String(err));
+    } finally {
+      setCustomRunning(false);
     }
   }
 
@@ -438,6 +463,82 @@ export default function App() {
                   />
                 </div>
               </label>
+            </section>
+
+            <section className="nf-scratchpad">
+              <div className="nf-scratch-head">
+                <button
+                  className="nf-hint-toggle"
+                  onClick={() => setScratchpadOpen((open) => !open)}
+                  aria-expanded={scratchpadOpen}
+                >
+                  {scratchpadOpen ? "Hide scratchpad" : "Scratchpad · custom stdin"}
+                </button>
+                <span className="nf-muted nf-scratch-note">
+                  Scratch runs are not counted as attempts.
+                </span>
+              </div>
+              {scratchpadOpen && (
+                <div className="nf-scratch-body">
+                  <label>
+                    <span>Custom stdin</span>
+                    <textarea
+                      className="nf-scratch-input"
+                      value={customStdin}
+                      placeholder="Lines fed to the program's stdin"
+                      onChange={(event) => setCustomStdin(event.target.value)}
+                      onKeyDown={(event) => {
+                        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                          event.preventDefault();
+                          void handleRunCustom();
+                        }
+                      }}
+                      rows={3}
+                      spellCheck={false}
+                    />
+                  </label>
+                  <div className="nf-scratch-actions">
+                    <button
+                      className="nf-run"
+                      onClick={() => void handleRunCustom()}
+                      disabled={customRunning}
+                      title="Run with custom stdin (Ctrl+Enter)"
+                    >
+                      {customRunning ? "Running..." : "Run custom"}
+                    </button>
+                  </div>
+                  {customError && (
+                    <div className="nf-error">
+                      <strong>Error:</strong> {customError}
+                    </div>
+                  )}
+                  {customResult && (
+                    <div
+                      className={`nf-scratch-result ${
+                        customResult.passed ? "pass" : "fail"
+                      }`}
+                    >
+                      <div className="nf-stats">
+                        <span>
+                          <strong>{customResult.passed ? "OK" : "ERROR"}</strong>
+                        </span>
+                        <span>Exit: {customResult.exit_code ?? "killed"}</span>
+                        <span>Time: {customResult.duration_ms}ms</span>
+                      </div>
+                      <div className="nf-io-grid">
+                        <div className="nf-io">
+                          <div className="nf-io-label">stdout</div>
+                          <pre>{customResult.actual_stdout || "(empty)"}</pre>
+                        </div>
+                        <div className="nf-io">
+                          <div className="nf-io-label">stderr</div>
+                          <pre>{customResult.stderr || "(empty)"}</pre>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {error && (

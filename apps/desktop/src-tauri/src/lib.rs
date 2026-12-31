@@ -6,7 +6,9 @@ use nf_config::AppPaths;
 use nf_engine::{SubmissionInput, SubmissionOutcome, submit_solution};
 use nf_evaluation::TestCase;
 use nf_events::InMemoryEventSink;
-use nf_execution::{ExecutionLimits, LocalPythonExecutor};
+use nf_execution::{
+    CodeExecutor, ExecutionLimits, ExecutionRequest, ExecutionStatus, LocalPythonExecutor,
+};
 use nf_storage::{ProgressStore, SqliteProgressStore};
 use serde::Serialize;
 
@@ -141,7 +143,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             run_python_submission,
             list_problems,
-            run_catalog_submission
+            run_catalog_submission,
+            run_custom_stdin
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -241,6 +244,42 @@ fn run_catalog_submission(
     );
 
     Ok(SubmissionResponse::from(&outcome))
+}
+
+/// Runs arbitrary Python source against caller-supplied stdin.
+///
+/// This is a scratchpad path: it executes directly through
+/// [`LocalPythonExecutor`] with default [`ExecutionLimits`] and deliberately
+/// does not record submissions, attempts, or progress.
+#[tauri::command]
+fn run_custom_stdin(source: String, stdin: String) -> Result<TestCaseResultDto, String> {
+    let request = ExecutionRequest {
+        job_id: new_submission_id(),
+        language: "python".to_string(),
+        source,
+        stdin: stdin.clone(),
+        limits: ExecutionLimits::default(),
+    };
+
+    let result = LocalPythonExecutor::default().execute(&request);
+    let passed = result.status == ExecutionStatus::Ok;
+
+    Ok(TestCaseResultDto {
+        test_id: "custom".to_string(),
+        passed,
+        status: if passed {
+            "ok".to_string()
+        } else {
+            "error".to_string()
+        },
+        hidden: false,
+        stdin: Some(stdin),
+        expected_stdout: None,
+        actual_stdout: result.stdout,
+        stderr: result.stderr,
+        exit_code: result.exit_code,
+        duration_ms: result.duration_ms,
+    })
 }
 
 /// Opens the SQLite progress store, creating the data directory if needed.

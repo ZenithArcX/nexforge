@@ -526,3 +526,59 @@ kbd {
   line-height: 1.5;
   resize: none;
 }
+
+.nf-scratchpad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.nf-scratch-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nf-scratch-note {
+  font-size: 0.72rem;
+}
+
+.nf-scratch-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nf-scratch-input {
+  min-height: 64px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.nf-scratch-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nf-scratch-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 10px;
+  background: #0d1117;
+}
+
+.nf-scratch-result.pass {
+  border-color: #2ea043;
+}
+
+.nf-scratch-result.fail {
+  border-color: #f85149;
+}
