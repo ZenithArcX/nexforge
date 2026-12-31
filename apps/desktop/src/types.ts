@@ -86,11 +86,18 @@ export interface DiagnosticsDto {
   storage_size_bytes: number;
 }
 
+/** Supported AI transport flavours for the mentor. */
+export type AiProvider = "ollama" | "openai_compatible";
+
 /** Persisted studio preferences stored under `nexforge_settings_v1`. */
 export interface StudioSettings {
   theme: "dark" | "light";
   editorFontSize: number;
   tabSize: 2 | 4;
+  /** Which wire format the mentor speaks. */
+  aiProvider: AiProvider;
   aiEndpoint: string;
   aiModel: string;
+  /** Bearer token for `openai_compatible`; empty for Ollama. */
+  aiApiKey: string;
 }

@@ -4,15 +4,17 @@ import type { StudioSettings } from "./types";
 export const SETTINGS_STORAGE_KEY = "nexforge_settings_v1";
 
 /** Legacy theme key, read once so existing users keep their choice. */
-const LEGACY_THEME_KEY = "nexforge_theme_v1";
+const LEGACY_THEME_KEY = "SI_SECRET_APIKEY_9HT4DPKG";
 
 /** Defaults applied when no preferences have been stored yet. */
 export const DEFAULT_SETTINGS: StudioSettings = {
   theme: "dark",
   editorFontSize: 14,
   tabSize: 4,
+  aiProvider: "ollama",
   aiEndpoint: "http://localhost:11434",
-  aiModel: "llama3.1",
+  aiModel: "llama3.2",
+  aiApiKey: "",
 };
 
 const FONT_SIZE_MIN = 12;
@@ -46,6 +48,7 @@ export function loadSettings(): StudioSettings {
           ? clampFontSize(record.editorFontSize)
           : DEFAULT_SETTINGS.editorFontSize,
       tabSize: record.tabSize === 2 ? 2 : 4,
+      aiProvider: record.aiProvider === "openai_compatible" ? "openai_compatible" : "ollama",
       aiEndpoint:
         typeof record.aiEndpoint === "string" && record.aiEndpoint.trim() !== ""
           ? record.aiEndpoint
@@ -54,6 +57,7 @@ export function loadSettings(): StudioSettings {
         typeof record.aiModel === "string" && record.aiModel.trim() !== ""
           ? record.aiModel
           : DEFAULT_SETTINGS.aiModel,
+      aiApiKey: typeof record.aiApiKey === "string" ? record.aiApiKey : "",
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

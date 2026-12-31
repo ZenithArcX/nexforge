@@ -184,7 +184,8 @@ pub fn run() {
             run_catalog_submission,
             run_custom_stdin,
             list_submissions,
-            get_diagnostics
+            get_diagnostics,
+            ask_ai_mentor
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -348,6 +349,179 @@ fn list_submissions(
         })
         .collect())
 }
+
+/// Asks the configured AI provider for a single mentor reply.
+///
+/// The request is relayed through `python3 -I` using only the standard library
+/// (`urllib.request` + `json`), so the desktop app needs no extra crates. The
+/// payload travels over stdin, which keeps prompts and API keys out of the
+/// process argument list (`ps` only ever sees the fixed bridge script).
+#[tauri::command]
+fn ask_ai_mentor(
+    provider: String,
+    endpoint: String,
+    model: String,
+    api_key: String,
+    system_prompt: String,
+    user_prompt: String,
+) -> Result<String, String> {
+    let payload = serde_json::json!({
+        "provider": provider,
+        "endpoint": endpoint,
+        "model": model,
+        "api_key": api_key,
+        "system_prompt": system_prompt,
+        "user_prompt": user_prompt,
+    })
+    .to_string();
+
+    let mut child = std::process::Command::new("python3")
+        .arg("-I")
+        .arg("-c")
+        .arg(AI_MENTOR_BRIDGE)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("failed to start the AI bridge (python3 is required): {error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write;
+        stdin
+            .write_all(payload.as_bytes())
+            .map_err(|error| format!("failed to send the request to the AI bridge: {error}"))?;
+    }
+
+    let stdout_handle = child.stdout.take().map(|mut stdout| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buffer = String::new();
+            let _ = stdout.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|mut stderr| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut buffer = String::new();
+            let _ = stderr.read_to_string(&mut buffer);
+            buffer
+        })
+    });
+
+    // The bridge caps its own request at 30s; this outer guard covers a hung
+    // interpreter or a DNS lookup that never returns.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("the AI request timed out after 40 seconds".to_string());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(error) => return Err(format!("failed to wait for the AI bridge: {error}")),
+        }
+    };
+
+    let stdout = stdout_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let stderr = stderr_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+
+    if !status.success() {
+        let message = stderr.trim();
+        return Err(if message.is_empty() {
+            "the AI provider returned an error with no detail".to_string()
+        } else {
+            message.to_string()
+        });
+    }
+
+    let reply = stdout.trim();
+    if reply.is_empty() {
+        return Err("the AI provider returned an empty reply".to_string());
+    }
+    Ok(reply.to_string())
+}
+
+/// Stdlib-only bridge that performs the actual HTTP call.
+///
+/// Reads the JSON payload from stdin and writes the assistant reply to stdout,
+/// or a human-readable explanation to stderr with a non-zero exit code.
+const AI_MENTOR_BRIDGE: &str = r#"
+import json, sys, urllib.error, urllib.request
+
+payload = json.load(sys.stdin)
+provider = payload.get("provider") or "ollama"
+endpoint = (payload.get("endpoint") or "").rstrip("/")
+model = payload.get("model") or ""
+api_key = payload.get("api_key") or ""
+system_prompt = payload.get("system_prompt") or ""
+user_prompt = payload.get("user_prompt") or ""
+
+if not endpoint or not model:
+    sys.stderr.write("AI provider is not configured: set an endpoint and model in Settings.")
+    sys.exit(1)
+
+messages = [
+    {"role": "system", "content": system_prompt},
+    {"role": "user", "content": user_prompt},
+]
+
+if provider == "ollama":
+    url = endpoint + "/api/chat"
+    body = {"model": model, "stream": False, "messages": messages}
+    headers = {"Content-Type": "application/json"}
+else:
+    url = endpoint + "/chat/completions"
+    body = {"model": model, "messages": messages}
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+
+request = urllib.request.Request(
+    url,
+    data=json.dumps(body).encode("utf-8"),
+    headers=headers,
+    method="POST",
+)
+
+try:
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = json.loads(response.read().decode("utf-8"))
+except urllib.error.HTTPError as error:
+    detail = error.read().decode("utf-8", "replace")[:1500]
+    sys.stderr.write(f"{provider} returned HTTP {error.code} from {url}: {detail}")
+    sys.exit(1)
+except TimeoutError:
+    sys.stderr.write(f"{provider} timed out after 30s at {url}")
+    sys.exit(1)
+except urllib.error.URLError as error:
+    sys.stderr.write(f"could not reach {url}: {error.reason}. Is the server running?")
+    sys.exit(1)
+except ValueError as error:
+    sys.stderr.write(f"{provider} returned a non-JSON response: {error}")
+    sys.exit(1)
+
+if provider == "ollama":
+    content = (data.get("message") or {}).get("content")
+else:
+    choices = data.get("choices") or []
+    first = choices[0] if choices else {}
+    content = (first.get("message") or {}).get("content")
+
+if not content:
+    sys.stderr.write(f"{provider} returned no message content from {url}. Check the model name: {model}")
+    sys.exit(1)
+
+sys.stdout.write(content)
+"#;
 
 /// Reports local environment health for the diagnostics screen.
 #[tauri::command]

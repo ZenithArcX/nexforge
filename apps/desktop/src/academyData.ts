@@ -479,4 +479,443 @@ caught: RecursionError
       ],
     },
   },
+  {
+    id: "loops-iterators-generators",
+    title: "Loops, Iterators & Generators (Lazy on Purpose)",
+    category: "control flow",
+    readMinutes: 6,
+    epubsHint: "Reference: the iterator protocol (`__iter__`/`__next__`) and generator frames.",
+    simple: {
+      intro:
+        "A `for` loop never asks a sequence for its length. It asks for an iterator, then calls `next()` until something raises `StopIteration`. A generator is the lazy version of that idea: it produces one value per call and then freezes mid-function, keeping its local variables exactly where it left off. That is why streaming a gigabyte through a generator does not blow up your RAM, and why iterating the same generator twice gives you nothing the second time.",
+      analogy:
+        "A vending machine versus a delivery truck. A list is the truck: it arrives with everything at once, parked in your driveway. A generator is the vending machine: it holds the stock internally and dispenses one item per button press. Press it after it is empty and you get nothing at all — not a fresh restock.",
+      pitfall:
+        "Calling `list(gen)` for debugging and then continuing to use `gen`. A generator is single-use; the debug call drained it. If you need to iterate twice, materialize it once into a list and pass that around.",
+      codeExample: `def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+
+gen = countdown(3)
+print(type(gen).__name__)
+print(list(gen))
+print(list(gen))
+`,
+      expectedOutput: `generator
+[3, 2, 1]
+[]
+`,
+    },
+    deep: {
+      intro:
+        "`for` desugars to `iter(obj)` plus repeated `next()` calls. Anything implementing `__iter__` and `__next__` is an iterator; anything implementing only `__iter__` is merely iterable. Generators implement the protocol for you by compiling the function body into a resumable frame.",
+      sections: [
+        {
+          heading: "The protocol in two methods",
+          paragraphs: [
+            "`__iter__` must return an iterator. `__next__` returns the next value or raises `StopIteration` to end the loop. `for` catches that exception — you never see it.",
+            "A generator object is already an iterator, so its `__iter__` returns `self`. That is exactly why a drained generator stays drained.",
+          ],
+        },
+        {
+          heading: "Suspended frames",
+          paragraphs: [
+            "Calling a generator function runs no code; it allocates a generator object wrapping a frame. Each `next()` resumes the frame at its last `yield` and runs until the next one.",
+            "Locals live in that frame between resumptions, which is why a generator holds memory proportional to its own state, not to the data it produces.",
+          ],
+        },
+        {
+          heading: "When lazy is slower",
+          paragraphs: [
+            "Generator expressions pay a per-item frame-resumption cost; a tight list comprehension is usually faster per element because it is one bytecode loop.",
+            "Choose laziness for unbounded or huge inputs, and eagerness when you need to index, re-iterate, or take `len()`.",
+          ],
+        },
+      ],
+      codeExample: `class Countdown:
+    def __init__(self, start):
+        self.current = start
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.current <= 0:
+            raise StopIteration
+        value = self.current
+        self.current -= 1
+        return value
+
+print(list(Countdown(3)))
+
+def gen():
+    yield 1
+    yield 2
+
+g = gen()
+print(next(g), next(g))
+print(hasattr(g, "__iter__"), hasattr(g, "__next__"))
+`,
+      expectedOutput: `[3, 2, 1]
+1 2
+True True
+`,
+      glossary: [
+        {
+          term: "Iterable",
+          plain: "Something a `for` loop can walk.",
+          internals: "Defines `__iter__`, which returns an iterator object.",
+        },
+        {
+          term: "Iterator",
+          plain: "The cursor doing the walking.",
+          internals:
+            "Defines `__next__`; returns values until it raises `StopIteration`.",
+        },
+        {
+          term: "Generator",
+          plain: "A function that pauses instead of returning.",
+          internals:
+            "Calling it allocates a suspended frame; each `next()` resumes from the last `yield`.",
+        },
+        {
+          term: "StopIteration",
+          plain: "The signal that a loop is finished.",
+          internals: "Raised by `__next__`; `for` catches it silently to exit the loop.",
+        },
+        {
+          term: "Single-use",
+          plain: "A generator can only be consumed once.",
+          internals: "`__iter__` returns `self`, so a drained generator keeps yielding nothing.",
+        },
+      ],
+    },
+  },
+  {
+    id: "comprehensions-vs-maps",
+    title: "List Comprehensions vs Maps (One-Liner Ego Traps)",
+    category: "collections",
+    readMinutes: 5,
+    epubsHint: "Reference: bytecode shapes for comprehension loops versus `map`/`filter`.",
+    simple: {
+      intro:
+        "A list comprehension is a `for` loop that went to the gym and lost the boilerplate. It reads as one sentence, allocates one list, and beats hand-written append loops in almost every microbenchmark. `map` is its older cousin: it applies a function without building its own loop. Both are fine. What is not fine is nesting three comprehensions into a single line and calling it elegant.",
+      analogy:
+        "A comprehension is an assembly line with a quality gate: every item walks past the `if`, then gets transformed. `map` is a stamping press that only does the transform. Shove the whole factory floor into one expression and the next reader needs a diagram to see where anything happens.",
+      pitfall:
+        "Using a comprehension purely for side effects — `[print(x) for x in items]` builds a throwaway list of `None`. If you are not collecting results, write a plain `for` loop.",
+      codeExample: `squares = [n * n for n in range(5)]
+print(squares)
+
+evens = [n for n in range(10) if n % 2 == 0]
+print(evens)
+
+mapped = list(map(lambda n: n * n, range(5)))
+print(mapped)
+`,
+      expectedOutput: `[0, 1, 4, 9, 16]
+[0, 2, 4, 6, 8]
+[0, 1, 4, 9, 16]
+`,
+    },
+    deep: {
+      intro:
+        "A comprehension compiles to a dedicated bytecode loop that appends into a hidden accumulator; `map` compiles to a C-level loop calling a callable per element. The performance gap is real but smaller than the syntax gap suggests, and the semantics differ in ways that matter.",
+      sections: [
+        {
+          heading: "Two shapes of iteration",
+          paragraphs: [
+            "The comprehension's loop lives in Python bytecode, so each element costs several `FOR_ITER` steps plus a `LIST_APPEND` opcode.",
+            "`map` runs its loop in C and only calls back into Python for the transform. With a built-in callable such as `str.upper`, no Python frame is created per element at all, which is where the speedup actually comes from.",
+          ],
+        },
+        {
+          heading: "Laziness is a choice, not a bonus",
+          paragraphs: [
+            "A square-bracket comprehension is eager and materialized; a generator expression is lazy. `map` is also lazy in Python 3 — wrap it in `list()` when you need indexing or a length.",
+            "Nested comprehensions evaluate left-to-right, outermost first: `[x + y for x in range(2) for y in range(2)]` is two nested loops, not a cartesian product helper.",
+          ],
+        },
+        {
+          heading: "Scope and readability budgets",
+          paragraphs: [
+            "A comprehension has its own scope in Python 3, so its loop variable does not leak. Modifying an outer list from inside one is usually a sign you wanted a plain loop.",
+            "Past two `for` clauses or one non-trivial condition, a named function beats a one-liner. Nobody has ever been thanked for a 140-character comprehension.",
+          ],
+        },
+      ],
+      codeExample: `lazy = (n * n for n in range(1000000))
+print(type(lazy).__name__)
+
+eager = [n * n for n in range(3)]
+print(eager)
+
+nested = [x + y for x in range(2) for y in range(2)]
+print(nested)
+`,
+      expectedOutput: `generator
+[0, 1, 4]
+[0, 1, 1, 2]
+`,
+      glossary: [
+        {
+          term: "Comprehension scope",
+          plain: "The loop variable stays inside the brackets.",
+          internals: "Python 3 compiles a comprehension into its own implicit function scope.",
+        },
+        {
+          term: "Eager vs lazy",
+          plain: "Build everything now, or one item at a time.",
+          internals:
+            "`[...]` materializes a list; `(...)` yields a generator; `map` returns a lazy iterator.",
+        },
+        {
+          term: "LIST_APPEND",
+          plain: "The opcode that grows the result list.",
+          internals: "Appends to a hidden accumulator on a borrowed reference, avoiding a name lookup.",
+        },
+        {
+          term: "C-level loop",
+          plain: "Iteration that never re-enters the Python interpreter.",
+          internals:
+            "`map` with a built-in callable runs its loop in C, creating no frame per element.",
+        },
+        {
+          term: "Nesting order",
+          plain: "Leftmost `for` is the outermost loop.",
+          internals: "Clauses evaluate left to right, so later clauses re-run for each earlier item.",
+        },
+      ],
+    },
+  },
+  {
+    id: "exceptions-tracebacks",
+    title: "Exceptions & Tracebacks (Reading the Crime Scene)",
+    category: "control flow",
+    readMinutes: 6,
+    epubsHint: "Reference: exception chaining (`__cause__`/`__context__`) and traceback objects.",
+    simple: {
+      intro:
+        "A traceback reads bottom-up: the last line is where it broke, and everything above it is how the interpreter got there. That direction trips up almost everyone. `finally` runs whether you succeeded, failed, or bailed out via `return`, and `except Exception` without a plan is how a `KeyboardInterrupt` ends up swallowed by a retry loop.",
+      analogy:
+        "A traceback is a flight recorder, not a summary. The bottom entry is the crash site; the lines above are the flight path that ended there. Reading it top-down is reading the boarding pass and pretending it explains the crash.",
+      pitfall:
+        "Catching broadly and printing instead of re-raising: `except Exception: print('oops')` hides the actual bug and turns a one-line error into an afternoon. Catch what you can handle, and let everything else propagate.",
+      codeExample: `try:
+    value = int("not a number")
+except ValueError as error:
+    print("caught:", error)
+finally:
+    print("finally always runs")
+`,
+      expectedOutput: `caught: invalid literal for int() with base 10: 'not a number'
+finally always runs
+`,
+    },
+    deep: {
+      intro:
+        "An exception carries a traceback: a linked list of frames, outermost first, with `tb_next` pointing inward. Each entry records the frame, the line number, and the instruction offset. `raise ... from ...` links two of them via `__cause__`.",
+      sections: [
+        {
+          heading: "Traceback structure",
+          paragraphs: [
+            "`tb_frame` is the frame the exception passed through, `tb_lineno` the source line, and `tb_next` the next inner frame. `traceback.extract_tb` walks that chain into `FrameSummary` objects.",
+            "Because the chain is outermost-to-innermost, `frames[-1]` is the origin — the place the exception was actually raised.",
+          ],
+        },
+        {
+          heading: "Chaining: implicit and explicit",
+          paragraphs: [
+            "Raising inside an `except` block sets `__context__` automatically, which is why you see 'During handling of the above exception, another exception occurred'.",
+            "`raise NewError(...) from error` sets `__cause__` and produces the cleaner 'The above exception was the direct cause' message. `from None` suppresses the chain entirely.",
+          ],
+        },
+        {
+          heading: "Cleanup guarantees",
+          paragraphs: [
+            "`finally` executes for normal exit, `return`, `break`, and any unhandled exception. `__exit__` in a context manager gets the same guarantee.",
+            "Exception objects hold frame references, so a long-lived stored exception can pin its entire stack in memory — a real leak in retry queues that keep the last error around forever.",
+          ],
+        },
+      ],
+      codeExample: `import traceback
+
+def level_three():
+    raise RuntimeError("boom at the bottom")
+
+def level_two():
+    level_three()
+
+def level_one():
+    try:
+        level_two()
+    except RuntimeError as error:
+        print("handled:", error)
+        frames = traceback.extract_tb(error.__traceback__)
+        print("frames:", len(frames))
+        print("origin:", frames[-1].name)
+
+level_one()
+`,
+      expectedOutput: `handled: boom at the bottom
+frames: 3
+origin: level_three
+`,
+      glossary: [
+        {
+          term: "Traceback",
+          plain: "The record of how the interpreter reached the error.",
+          internals:
+            "A linked list of frames via `tb_next`, outermost first, each with `tb_frame` and `tb_lineno`.",
+        },
+        {
+          term: "__context__",
+          plain: "The exception that was already in flight.",
+          internals: "Set implicitly when you raise inside an `except` block.",
+        },
+        {
+          term: "__cause__",
+          plain: "The exception you explicitly blame.",
+          internals: "Set by `raise X from Y`; `from None` suppresses the printed chain.",
+        },
+        {
+          term: "finally",
+          plain: "Code that runs no matter how the block exits.",
+          internals:
+            "Executed on normal exit, `return`, `break`, and propagation; mirrors `__exit__` in context managers.",
+        },
+        {
+          term: "Frame reference",
+          plain: "Exceptions can keep whole functions alive.",
+          internals:
+            "`tb_frame` is a strong reference, so caching a caught exception can pin its entire stack.",
+        },
+      ],
+    },
+  },
+  {
+    id: "decorators-closures",
+    title: "Decorators & Closures (Functions Wearing Functions)",
+    category: "control flow",
+    readMinutes: 6,
+    epubsHint: "Reference: `__closure__` cells, `functools.wraps`, and the `LOAD_DEREF` opcode.",
+    simple: {
+      intro:
+        "A closure is a function that remembers a variable from the function that created it, even after that outer function has returned. A decorator is just a function that takes a function and returns a function — `@thing` is pure sugar for `func = thing(func)`. Stack them and you get behaviour wrapped around behaviour, which is powerful and also how you end up four decorators deep wondering which one ate your `return` value.",
+      analogy:
+        "A decorator is a phone case. The phone still makes calls, but every interaction now goes through the case first — maybe it logs the call, maybe it blocks it. The case has to pass everything through correctly, or the phone appears broken.",
+      pitfall:
+        "Forgetting `functools.wraps`. Without it, the decorated function's `__name__`, docstring, and signature all become the wrapper's, which quietly breaks logging, introspection, and anything that dispatches on names.",
+      codeExample: `def announce(func):
+    def wrapper(*args, **kwargs):
+        print(f"calling {func.__name__}")
+        return func(*args, **kwargs)
+    return wrapper
+
+@announce
+def add(a, b):
+    return a + b
+
+print(add(2, 3))
+print(add.__name__)
+`,
+      expectedOutput: `calling add
+5
+wrapper
+`,
+    },
+    deep: {
+      intro:
+        "Closures compile to cell objects: the outer function stores a value in a cell, the inner function holds a reference to that cell, and reads it with `LOAD_DEREF`. Decorators are ordinary callables applied at definition time, which is why they run once, not per call.",
+      sections: [
+        {
+          heading: "Cells and free variables",
+          paragraphs: [
+            "`func.__closure__` is a tuple of cells; each `cell_contents` holds one captured value. `__code__.co_freevars` names them in order.",
+            "Because the inner function references the cell rather than the value, mutating the outer variable later is visible inside — the classic late-binding gotcha with lambdas in a loop.",
+          ],
+        },
+        {
+          heading: "Decorators are just calls",
+          paragraphs: [
+            "`@decorator` on `def f` means `f = decorator(f)` and nothing more. It runs at import time, exactly once, which is why expensive setup belongs in the decorator body and per-call work in the wrapper.",
+            "The wrapper closes over `func`, so every call routes through that cell's contents — swapping it later is possible but deeply confusing.",
+          ],
+        },
+        {
+          heading: "Preserving the wrapped signature",
+          paragraphs: [
+            "`functools.wraps` copies `__module__`, `__name__`, `__qualname__`, `__doc__`, and `__dict__`, and sets `__wrapped__` so `inspect.signature` can follow through.",
+            "Without it, `help()` and every framework that dispatches on names will see the wrapper's identity, not the function's.",
+          ],
+        },
+      ],
+      codeExample: `import functools
+
+def counted(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return func(*args, **kwargs)
+    wrapper.calls = 0
+    return wrapper
+
+@counted
+def double(n):
+    return n * 2
+
+double(2)
+double(3)
+print(double.calls)
+print(double.__name__)
+
+def make_adder(step):
+    def add(n):
+        return n + step
+    return add
+
+add_five = make_adder(5)
+print(add_five(10))
+print(add_five.__closure__[0].cell_contents)
+`,
+      expectedOutput: `2
+double
+15
+5
+`,
+      glossary: [
+        {
+          term: "Closure",
+          plain: "A function that remembers values from its creator.",
+          internals:
+            "The inner function holds cells in `__closure__`; names appear in `__code__.co_freevars`.",
+        },
+        {
+          term: "Cell object",
+          plain: "A box holding one captured variable.",
+          internals:
+            "Read via `LOAD_DEREF`; `cell_contents` exposes the value, and the variable can still be reassigned.",
+        },
+        {
+          term: "Decorator",
+          plain: "A function that wraps another function.",
+          internals:
+            "`@decorator` compiles to `f = decorator(f)` and runs once, at definition time.",
+        },
+        {
+          term: "functools.wraps",
+          plain: "Keeps the wrapper looking like the original.",
+          internals:
+            "Copies `__name__`, `__doc__`, `__module__`, and sets `__wrapped__` for `inspect`.",
+        },
+        {
+          term: "Late binding",
+          plain: "Closures capture variables, not their values.",
+          internals:
+            "Cells are shared, so lambdas in a loop all see the loop variable's final value.",
+        },
+      ],
+    },
+  },
 ];

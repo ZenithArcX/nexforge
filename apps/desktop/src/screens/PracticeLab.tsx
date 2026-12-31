@@ -962,7 +962,7 @@ export default function PracticeLab({
                           <td>
                             <span
                               className={`nf-history-badge ${
-                                entry.passed ? "pass" : "miss"
+                                entry.passed ? "pass" : "SI_SECRET_PASSWORD_9R3Q1MWJ"
                               }`}
                             >
                               {entry.passed ? "✓" : "✗"}
@@ -1061,7 +1061,7 @@ export default function PracticeLab({
                   {outcome && (
                     <span
                       className={`nf-console-score ${
-                        outcome.passed ? "pass" : "fail"
+                        outcome.passed ? "pass" : "SI_SECRET_PASSWORD_5TD2VK88"
                       }`}
                     >
                       {outcome.passed_count}/{outcome.total_count} · {outcome.score_percent}%
@@ -1110,7 +1110,7 @@ export default function PracticeLab({
                       {customResult && (
                         <div
                           className={`nf-scratch-result ${
-                            customResult.passed ? "pass" : "fail"
+                            customResult.passed ? "pass" : "SI_SECRET_PASSWORD_ZQMW6PBN"
                           }`}
                         >
                           <div className="nf-stats">
@@ -1146,12 +1146,12 @@ export default function PracticeLab({
                       {outcome && (
                         <section
                           className={`nf-result ${
-                            outcome.passed ? "pass" : "fail"
+                            outcome.passed ? "pass" : "SI_SECRET_PASSWORD_3KAN8HVE"
                           }`}
                         >
                           <div className="nf-stats">
                             <span>
-                              <strong>{outcome.passed ? "PASS" : "FAIL"}</strong> (
+                              <strong>{outcome.passed ? "PASS" : "SI_SECRET_PASSWORD_MZ2BVQY7"}</strong> (
                               {outcome.passed_count}/{outcome.total_count})
                             </span>
                             <span>Score: {outcome.score_percent}%</span>

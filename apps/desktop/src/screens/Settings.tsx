@@ -80,13 +80,42 @@ export default function Settings({ settings, onChange, onReset }: SettingsProps)
 
       <section className="nf-card">
         <h2 className="nf-card-title">AI Mentor</h2>
+        <div className="nf-field">
+          <span className="nf-field-label">Provider</span>
+          <div className="nf-pills">
+            <button
+              className={`nf-pill ${settings.aiProvider === "ollama" ? "active" : ""}`}
+              onClick={() =>
+                onChange({ aiProvider: "ollama", aiEndpoint: "http://localhost:11434" })
+              }
+            >
+              Ollama (local)
+            </button>
+            <button
+              className={`nf-pill ${
+                settings.aiProvider === "openai_compatible" ? "active" : ""
+              }`}
+              onClick={() => onChange({ aiProvider: "openai_compatible" })}
+            >
+              OpenAI-compatible API
+            </button>
+          </div>
+        </div>
         <label className="nf-field" htmlFor="nf-ai-endpoint">
-          <span className="nf-field-label">Endpoint URL</span>
+          <span className="nf-field-label">
+            Endpoint URL
+            {settings.aiProvider === "ollama" ? " · base URL, no /api suffix" : " · base URL, no /chat/completions suffix"}
+          </span>
           <input
             id="nf-ai-endpoint"
             className="nf-input"
             type="url"
             value={settings.aiEndpoint}
+            placeholder={
+              settings.aiProvider === "ollama"
+                ? "http://localhost:11434"
+                : "https://api.openai.com/v1"
+            }
             onChange={(event) => onChange({ aiEndpoint: event.target.value })}
             spellCheck={false}
           />
@@ -98,12 +127,29 @@ export default function Settings({ settings, onChange, onReset }: SettingsProps)
             className="nf-input"
             type="text"
             value={settings.aiModel}
+            placeholder={settings.aiProvider === "ollama" ? "llama3.2" : "gpt-4o-mini"}
             onChange={(event) => onChange({ aiModel: event.target.value })}
             spellCheck={false}
           />
         </label>
+        {settings.aiProvider === "openai_compatible" && (
+          <label className="nf-field" htmlFor="nf-ai-key">
+            <span className="nf-field-label">API key · stored locally, never logged</span>
+            <input
+              id="nf-ai-key"
+              className="nf-input"
+              type="password"
+              autoComplete="off"
+              value={settings.aiApiKey}
+              placeholder="sk-..."
+              onChange={(event) => onChange({ aiApiKey: event.target.value })}
+              spellCheck={false}
+            />
+          </label>
+        )}
         <p className="nf-muted nf-home-note">
-          Placeholder for the M6 AI Mentor; nothing connects yet.
+          The mentor sends prompts straight to your configured server from this machine.
+          Nothing else leaves the box.
         </p>
       </section>
     </div>

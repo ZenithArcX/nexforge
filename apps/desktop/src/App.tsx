@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import CommandPalette from "./components/CommandPalette";
 import Academy from "./screens/Academy";
+import AiMentor from "./screens/AiMentor";
 import HomeDashboard from "./screens/HomeDashboard";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
@@ -36,7 +37,7 @@ const SCREENS: ScreenDefinition[] = [
 
 type PlaceholderId = Exclude<
   ScreenId,
-  "home" | "academy" | "practice" | "settings" | "diagnostics"
+  "home" | "academy" | "practice" | "mentor" | "settings" | "diagnostics"
 >;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
@@ -51,14 +52,6 @@ const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> 
   assessments: {
     summary: "Timed assessment sets modelled on MNC hiring screens.",
     items: ["Timed test sessions", "Per-section scoring", "Post-assessment breakdown"],
-  },
-  mentor: {
-    summary: "Local AI assistance for hints, explanations, and code review.",
-    items: [
-      "Ollama / OpenAI-compatible adapter",
-      "Context-aware hints",
-      "Conversation history stored locally",
-    ],
   },
   observatory: {
     summary: "Insight into your practice history and skill trends.",
@@ -197,6 +190,11 @@ export default function App() {
   const activeProblem =
     problems.find((problem) => problem.id === practiceProblemId) ?? null;
   const pythonHealthy = diagnostics ? diagnostics.python_healthy : null;
+  const aiConfigured =
+    settings.aiEndpoint.trim() !== "" && settings.aiModel.trim() !== "";
+  const aiStatusLabel = aiConfigured
+    ? `AI · ${settings.aiProvider === "ollama" ? "Ollama" : "API"} · ${settings.aiModel}`
+    : "AI · Not configured";
 
   function openPractice(problemId?: string) {
     if (problemId) {
@@ -303,8 +301,8 @@ export default function App() {
               </span>
             </span>
             <span className="nf-status-pill" title="AI connection">
-              <span className="nf-status-dot" />
-              <span className="nf-status-text">AI · Not configured</span>
+              <span className={`nf-status-dot ${aiConfigured ? "ok" : ""}`} />
+              <span className="nf-status-text">{aiStatusLabel}</span>
             </span>
           </div>
         </aside>
@@ -323,6 +321,10 @@ export default function App() {
           )}
 
           {activeScreen === "academy" && <Academy />}
+
+          {activeScreen === "mentor" && (
+            <AiMentor settings={settings} onOpenSettings={() => setActiveScreen("settings")} />
+          )}
 
           {activeScreen === "practice" && (
             <PracticeLab
@@ -356,6 +358,7 @@ export default function App() {
           {activeScreen !== "home" &&
             activeScreen !== "academy" &&
             activeScreen !== "practice" &&
+            activeScreen !== "mentor" &&
             activeScreen !== "settings" &&
             activeScreen !== "diagnostics" && (
             <PlaceholderScreen
