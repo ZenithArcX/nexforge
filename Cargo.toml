@@ -15,3 +15,11 @@ members = [
 [workspace.package]
 edition = "2024"
 license = "MIT"
+
+# Shrink the shipped native binary: size-optimize, whole-program LTO, a single
+# codegen unit, and strip debug symbols.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
