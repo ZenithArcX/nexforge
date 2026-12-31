@@ -113,6 +113,8 @@ pub struct ProblemSummaryDto {
     pub topic: String,
     /// Relative difficulty label, e.g. `"easy"` or `"medium"`.
     pub difficulty: String,
+    /// Optional one-line nudge; empty when the problem has no hint.
+    pub hint: String,
     /// Number of test cases the problem is graded against.
     pub test_count: usize,
     /// Total attempts recorded for the problem.
@@ -205,6 +207,7 @@ fn list_problems() -> Result<Vec<ProblemSummaryDto>, String> {
                 starter_code: problem.starter_code,
                 topic: problem.topic,
                 difficulty: problem.difficulty,
+                hint: problem.hint,
             }
         })
         .collect())

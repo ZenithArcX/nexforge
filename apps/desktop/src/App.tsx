@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 
@@ -9,6 +9,7 @@ interface ProblemSummaryDto {
   starter_code: string;
   topic: string;
   difficulty: string;
+  hint: string;
   test_count: number;
   attempts: number;
   best_score_percent: number;
@@ -51,10 +52,43 @@ function renderPrompt(text: string) {
   );
 }
 
+const DRAFTS_STORAGE_KEY = "nexforge_drafts_v1";
+
+function loadStoredDrafts(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(DRAFTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return {};
+    }
+    const drafts: Record<string, string> = {};
+    for (const [id, value] of Object.entries(parsed)) {
+      if (typeof value === "string") {
+        drafts[id] = value;
+      }
+    }
+    return drafts;
+  } catch {
+    return {};
+  }
+}
+
+function persistDrafts(drafts: Record<string, string>) {
+  try {
+    window.localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
+  } catch {
+    // Storage may be unavailable or full; drafts still work for this session.
+  }
+}
+
 export default function App() {
   const [problems, setProblems] = useState<ProblemSummaryDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>(loadStoredDrafts);
+  const [hintOpen, setHintOpen] = useState(false);
+  const gutterRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,8 +128,13 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    persistDrafts(drafts);
+  }, [drafts]);
+
   const selected = problems.find((p) => p.id === selectedId) ?? null;
   const source = selected ? (drafts[selected.id] ?? selected.starter_code) : "";
+  const lineNumbers = source.split("\n").map((_, index) => index + 1);
 
   const solvedCount = problems.filter((p) => p.completed).length;
   const solvedPercent =
@@ -118,6 +157,7 @@ export default function App() {
 
   function selectProblem(problem: ProblemSummaryDto) {
     setSelectedId(problem.id);
+    setHintOpen(false);
     setOutcome(null);
     setError(null);
   }
@@ -169,6 +209,23 @@ export default function App() {
       return;
     }
 
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const lineStart = source.lastIndexOf("\n", start - 1) + 1;
+      const currentLine = source.slice(lineStart, start);
+      const leading = currentLine.match(/^[ \t]*/)?.[0] ?? "";
+      const indent = currentLine.trimEnd().endsWith(":") ? `${leading}    ` : leading;
+      const next = `${source.slice(0, start)}\n${indent}${source.slice(end)}`;
+      updateSource(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + 1 + indent.length;
+      });
+      return;
+    }
+
     if (e.key === "Tab") {
       e.preventDefault();
       const target = e.currentTarget;
@@ -180,6 +237,14 @@ export default function App() {
       requestAnimationFrame(() => {
         target.selectionStart = target.selectionEnd = start + indent.length;
       });
+    }
+  }
+
+  function handleEditorScroll() {
+    const editor = editorRef.current;
+    const gutter = gutterRef.current;
+    if (editor && gutter) {
+      gutter.scrollTop = editor.scrollTop;
     }
   }
 
@@ -316,6 +381,16 @@ export default function App() {
               <div>
                 <h2>{selected.title}</h2>
                 <p className="nf-prompt">{renderPrompt(selected.prompt)}</p>
+                {selected.hint && (
+                  <button
+                    className="nf-hint-toggle"
+                    onClick={() => setHintOpen((open) => !open)}
+                    aria-expanded={hintOpen}
+                  >
+                    {hintOpen ? "Hide hint" : "Show hint"}
+                  </button>
+                )}
+                {hintOpen && selected.hint && <p className="nf-hint">{selected.hint}</p>}
               </div>
               <div className="nf-actions">
                 <button
@@ -343,13 +418,25 @@ export default function App() {
                   Python Source ({selected.id}) · <kbd>Tab</kbd> = 4 spaces ·{" "}
                   <kbd>Ctrl+Enter</kbd> to run
                 </span>
-                <textarea
-                  value={source}
-                  onChange={(e) => updateSource(e.target.value)}
-                  onKeyDown={handleEditorKeyDown}
-                  spellCheck={false}
-                  rows={14}
-                />
+                <div className="nf-editor-box">
+                  <div className="nf-gutter" ref={gutterRef} aria-hidden="true">
+                    {lineNumbers.map((line) => (
+                      <div key={line} className="nf-gutter-line">
+                        {line}
+                      </div>
+                    ))}
+                  </div>
+                  <textarea
+                    className="nf-editor-textarea"
+                    ref={editorRef}
+                    value={source}
+                    onChange={(e) => updateSource(e.target.value)}
+                    onKeyDown={handleEditorKeyDown}
+                    onScroll={handleEditorScroll}
+                    spellCheck={false}
+                    rows={14}
+                  />
+                </div>
               </label>
             </section>
 

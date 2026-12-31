@@ -23,6 +23,8 @@ pub struct CatalogProblem {
     pub topic: String,
     /// Relative difficulty label, e.g. `"easy"` or `"medium"`.
     pub difficulty: String,
+    /// Optional one-line nudge shown on demand; empty means no hint.
+    pub hint: String,
     /// Cases the submission is graded against.
     pub test_cases: Vec<TestCase>,
 }
@@ -70,6 +72,9 @@ struct ExternalProblemDto {
     /// Relative difficulty label (defaults to `"easy"`).
     #[serde(default = "default_difficulty")]
     difficulty: String,
+    /// Optional one-line nudge (defaults to empty, i.e. no hint).
+    #[serde(default)]
+    hint: String,
     /// Cases the submission is graded against.
     test_cases: Vec<ExternalTestCaseDto>,
 }
@@ -93,6 +98,7 @@ impl From<ExternalProblemDto> for CatalogProblem {
             starter_code: dto.starter_code,
             topic: dto.topic,
             difficulty: dto.difficulty,
+            hint: dto.hint,
             test_cases: dto
                 .test_cases
                 .into_iter()
@@ -182,6 +188,7 @@ fn hello_name() -> CatalogProblem {
         starter_code: "name = input()\nprint(f\"Hello, {name}!\")\n".to_string(),
         topic: "warmup".to_string(),
         difficulty: "easy".to_string(),
+        hint: "`input()` reads one line; `f\"Hello, {name}!\"` interpolates it.".to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -213,6 +220,8 @@ fn sum_two() -> CatalogProblem {
         starter_code: "a, b = map(int, input().split())\nprint(a + b)\n".to_string(),
         topic: "math".to_string(),
         difficulty: "easy".to_string(),
+        hint: "`map(int, input().split())` turns both space-separated tokens into integers."
+            .to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -248,6 +257,8 @@ fn is_palindrome() -> CatalogProblem {
             .to_string(),
         topic: "strings".to_string(),
         difficulty: "medium".to_string(),
+        hint: "`\"\".join(text.split()).lower()` drops spaces and case before comparing."
+            .to_string(),
         test_cases: vec![
             TestCase {
                 id: "tc-1".to_string(),
@@ -352,6 +363,14 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn builtin_problems_all_carry_single_line_hints() {
+        for problem in builtin_problems() {
+            assert!(!problem.hint.is_empty(), "hint for {}", problem.id);
+            assert!(!problem.hint.contains('\n'), "hint for {}", problem.id);
+        }
     }
 
     #[test]
