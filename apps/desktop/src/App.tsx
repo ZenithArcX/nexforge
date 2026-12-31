@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import CommandPalette from "./components/CommandPalette";
+import Academy from "./screens/Academy";
 import HomeDashboard from "./screens/HomeDashboard";
 import PlaceholderScreen from "./screens/PlaceholderScreen";
 import PracticeLab from "./screens/PracticeLab";
@@ -33,17 +34,12 @@ const SCREENS: ScreenDefinition[] = [
   { id: "diagnostics", label: "System Diagnostics", group: "personal", icon: "🩺" },
 ];
 
-type PlaceholderId = Exclude<ScreenId, "home" | "practice" | "settings" | "diagnostics">;
+type PlaceholderId = Exclude<
+  ScreenId,
+  "home" | "academy" | "practice" | "settings" | "diagnostics"
+>;
 
 const PLACEHOLDERS: Record<PlaceholderId, { summary: string; items: string[] }> = {
-  academy: {
-    summary: "Structured Python curriculum with lessons, checkpoints, and graded exercises.",
-    items: [
-      "Lesson player with runnable snippets",
-      "Checkpoint quizzes tied to progress",
-      "Curated textbook chapters (read-only)",
-    ],
-  },
   arena: {
     summary: "Long-form engineering challenges that combine several modules into one build.",
     items: [
@@ -326,6 +322,8 @@ export default function App() {
             />
           )}
 
+          {activeScreen === "academy" && <Academy />}
+
           {activeScreen === "practice" && (
             <PracticeLab
               problems={problems}
@@ -356,6 +354,7 @@ export default function App() {
           )}
 
           {activeScreen !== "home" &&
+            activeScreen !== "academy" &&
             activeScreen !== "practice" &&
             activeScreen !== "settings" &&
             activeScreen !== "diagnostics" && (
