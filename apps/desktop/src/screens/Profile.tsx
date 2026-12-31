@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProblemSummaryDto } from "../types";
+import { ACTIVITY_UPDATED_EVENT, loadActivity } from "../utils/activity";
 
 const PROFILE_STORAGE_KEY = "nexforge_profile_v1";
 const ACTIVITY_LOG_STORAGE_KEY = "nexforge_activity_log_v1";
@@ -148,7 +149,8 @@ function collectTimestamps(value: unknown, counts: Map<string, number>, depth = 
 
   if (typeof value === "string" || typeof value === "number") {
     const parsed = parseDateValue(value);
-    if (parsed) incrementDay(counts, parsed);
+    // Due dates and schedules point forward; a plan is not a completed activity.
+    if (parsed && parsed.getTime() <= Date.now()) incrementDay(counts, parsed);
     return;
   }
 
@@ -166,25 +168,16 @@ function collectTimestamps(value: unknown, counts: Map<string, number>, depth = 
 
 function readActivityCounts(): Map<string, number> {
   const counts = new Map<string, number>();
+
+  // Authoritative `YYYY-MM-DD -> count` map written by `utils/activity.ts`.
+  for (const [key, amount] of Object.entries(loadActivity())) {
+    const date = parseDayKey(key);
+    if (date) incrementDay(counts, date, amount);
+  }
+
+  // Legacy shape: a bare array of timestamps stored under the same key.
   const log = readJson(ACTIVITY_LOG_STORAGE_KEY);
-
-  if (isObject(log)) {
-    for (const [key, value] of Object.entries(log)) {
-      const date = parseDayKey(key);
-      if (!date) continue;
-
-      let amount = 0;
-      if (typeof value === "number" && Number.isFinite(value)) {
-        amount = Math.max(0, Math.floor(value));
-      } else if (typeof value === "string" && /^\d+$/.test(value.trim())) {
-        amount = Number.parseInt(value, 10);
-      } else if (value === true) {
-        amount = 1;
-      }
-
-      if (amount > 0) incrementDay(counts, date, amount);
-    }
-  } else if (Array.isArray(log)) {
+  if (Array.isArray(log)) {
     for (const entry of log) {
       const date = parseDateValue(entry);
       if (date) incrementDay(counts, date);
@@ -534,6 +527,7 @@ export default function Profile() {
   const [problems, setProblems] = useState<ProblemSummaryDto[]>([]);
   const [catalogState, setCatalogState] = useState<"loading" | "ready" | "error">("loading");
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [activityCounts, setActivityCounts] = useState<Map<string, number>>(readActivityCounts);
 
   useEffect(() => {
     let active = true;
@@ -561,11 +555,18 @@ export default function Profile() {
     }
   }, [profile]);
 
+  // Every feature that logs activity fires this event, so the heatmap, streak
+  // counters, and module bars refresh live while the profile is on screen.
+  useEffect(() => {
+    const refresh = () => setActivityCounts(readActivityCounts());
+    window.addEventListener(ACTIVITY_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(ACTIVITY_UPDATED_EVENT, refresh);
+  }, []);
+
   const updateProfile = useCallback((patch: Partial<ProfileState>) => {
     setProfile((current) => ({ ...current, ...patch }));
   }, []);
 
-  const activityCounts = useMemo(readActivityCounts, []);
   const heatmapWeeks = useMemo(() => buildHeatmap(activityCounts), [activityCounts]);
   const streaks = useMemo(() => computeStreaks(activityCounts, new Date()), [activityCounts]);
   const assessmentPoints = useMemo(readAssessmentPoints, []);
