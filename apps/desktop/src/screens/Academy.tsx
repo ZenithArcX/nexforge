@@ -470,6 +470,8 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
   const [externalChapters, setExternalChapters] = useState<AcademyChapter[]>([]);
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [importLoading, setImportLoading] = useState(false);
+  const [epubPath, setEpubPath] = useState("");
+  const [importingEpub, setImportingEpub] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [chats, setChats] = useState<Record<string, ChapterChat>>({});
   const [askingId, setAskingId] = useState<string | null>(null);
@@ -640,6 +642,22 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
     }
   }
 
+  async function handleImportEpub() {
+    const path = epubPath.trim();
+    if (path === "" || importingEpub) return;
+    setImportingEpub(true);
+    setImportStatus(null);
+    try {
+      const status = await invoke<string>("import_epub_to_academy", { epubPath: path });
+      setImportStatus(status);
+      await loadExternal(false);
+    } catch (err) {
+      setImportStatus(typeof err === "string" ? err : String(err));
+    } finally {
+      setImportingEpub(false);
+    }
+  }
+
   async function handleIndex() {
     if (indexing) return;
     setIndexing(true);
@@ -737,10 +755,30 @@ export default function Academy({ settings, onOpenSettings }: AcademyProps) {
                 : "Import chapter packs"}
           </button>
           {importOpen && (
-            <p className="nf-muted nf-home-note">
-              Drop EPUB/JSON packs into{" "}
-              <code className="nf-inline-code">~/.local/share/nexforge/academy/</code>.
-            </p>
+            <>
+              <p className="nf-muted nf-home-note">
+                Drop EPUB/JSON packs into{" "}
+                <code className="nf-inline-code">~/.local/share/nexforge/academy/</code>.
+              </p>
+              <div className="nf-academy-import-form">
+                <input
+                  className="nf-epub-input"
+                  type="text"
+                  value={epubPath}
+                  onChange={(event) => setEpubPath(event.target.value)}
+                  placeholder="~/Downloads/py4e.epub"
+                  aria-label="Path to an EPUB file"
+                  spellCheck={false}
+                />
+                <button
+                  className="nf-topbar-btn"
+                  onClick={() => void handleImportEpub()}
+                  disabled={importingEpub || epubPath.trim() === ""}
+                >
+                  {importingEpub ? "Importing…" : "Import EPUB"}
+                </button>
+              </div>
+            </>
           )}
           {importStatus && (
             <p className="nf-muted nf-home-note" role="status">

@@ -187,6 +187,7 @@ pub fn run() {
             get_diagnostics,
             ask_ai_mentor,
             list_external_academy_chapters,
+            import_epub_to_academy,
             rag_index_academy,
             rag_search_academy
         ])
@@ -404,6 +405,102 @@ fn list_external_academy_chapters() -> Result<Vec<String>, String> {
     }
 
     Ok(chapters)
+}
+
+/// Unpacks an EPUB into the Academy pack directory with one click.
+///
+/// Expands a leading `~/`, rejects non-`.epub` inputs, locates
+/// `scripts/epub_to_academy.py` in the dev checkout or install tree, and runs
+/// the stdlib-only unpacker with a 25-chapter cap. The subprocess runs on
+/// Tauri's blocking thread pool so a large book never freezes the webview.
+#[tauri::command]
+async fn import_epub_to_academy(epub_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let book = expand_home_path(epub_path.trim())?;
+        if !book.is_file() {
+            return Err(format!("no EPUB file found at {}", book.display()));
+        }
+        let is_epub = book
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("epub"));
+        if !is_epub {
+            return Err(format!("{} is not a .epub file", book.display()));
+        }
+
+        let script = locate_epub_script()?;
+        let output = std::process::Command::new("python3")
+            .arg(&script)
+            .arg(&book)
+            .arg("25")
+            .output()
+            .map_err(|error| {
+                format!("failed to start the EPUB importer (python3 is required): {error}")
+            })?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+
+        if !output.status.success() {
+            return Err(if stderr.is_empty() {
+                format!(
+                    "the EPUB importer failed with exit code {:?}",
+                    output.status.code()
+                )
+            } else {
+                stderr
+            });
+        }
+
+        Ok(if stdout.is_empty() {
+            "EPUB imported.".to_string()
+        } else {
+            stdout
+        })
+    })
+    .await
+    .map_err(|error| format!("task join error: {error}"))?
+}
+
+/// Expands a leading `~/` using `HOME`, leaving other paths untouched.
+fn expand_home_path(raw: &str) -> Result<std::path::PathBuf, String> {
+    if let Some(rest) = raw.strip_prefix("~/") {
+        let Some(home) = std::env::var_os("HOME") else {
+            return Err("HOME environment variable is not set".to_string());
+        };
+        return Ok(std::path::Path::new(&home).join(rest));
+    }
+    Ok(std::path::PathBuf::from(raw))
+}
+
+/// Finds `scripts/epub_to_academy.py` in a dev checkout or an installed app.
+///
+/// Tries the current working directory (`tauri dev`), the workspace root two
+/// levels up (release build run from `apps/desktop`), and finally the default
+/// source checkout under `$HOME`.
+fn locate_epub_script() -> Result<std::path::PathBuf, String> {
+    let mut candidates: Vec<std::path::PathBuf> = vec![
+        std::path::PathBuf::from("scripts/epub_to_academy.py"),
+        std::path::PathBuf::from("../../scripts/epub_to_academy.py"),
+    ];
+
+    if let Some(home) = std::env::var_os("HOME") {
+        candidates.push(
+            std::path::Path::new(&home)
+                .join("Desktop")
+                .join("Projects")
+                .join("nexforge")
+                .join("scripts")
+                .join("epub_to_academy.py"),
+        );
+    }
+
+    candidates
+        .into_iter()
+        .find(|path| path.is_file())
+        .ok_or_else(|| {
+            "could not find scripts/epub_to_academy.py; run the importer from the NexForge checkout"
+                .to_string()
+        })
 }
 
 /// Asks the configured AI provider for a single mentor reply.
